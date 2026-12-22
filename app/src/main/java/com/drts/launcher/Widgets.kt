@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.expandHorizontally
@@ -51,15 +52,21 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -193,16 +200,43 @@ fun cardShape(kind: String, flip: Boolean = false): Shape = when (kind) {
 private fun Modifier.cardOutline(color: Color, shape: Shape, width: Dp): Modifier = drawWithContent {
     drawContent()
     val outline = shape.createOutline(size, layoutDirection, this)
-    drawOutline(outline, color, style = Stroke(width.toPx()))
+    drawOutline(
+        outline, color,
+        style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+}
+
+/** Заливка формы карточки с антиалиасингом (clip+background режет наклонные грани «лесенкой»). */
+private fun Modifier.cardBg(color: Color, shape: Shape): Modifier = drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    if (outline is Outline.Generic) drawPath(outline.path, color) else drawOutline(outline, color)
+}
+
+/**
+ * Маска содержимого по форме с антиалиасингом: контент рисуется в слое и вырезается
+ * DstIn-путём (clipPath режет аппаратно без сглаживания — на наклонных гранях «лесенка»).
+ * Прямоугольные формы идут без слоя — у них грани ровные.
+ */
+private fun Modifier.clipAA(shape: Shape): Modifier = drawWithContent {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    if (outline !is Outline.Generic) {
+        drawContent()
+        return@drawWithContent
+    }
+    drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+    drawContent()
+    drawPath(outline.path, Color.Black, style = Fill, blendMode = BlendMode.DstIn)
+    drawContext.canvas.restore()
 }
 
 /** Мягкое сияние вокруг выделенной карточки: несколько контуров формы с затуханием. */
-private fun Modifier.cardGlow(alpha: Float, color: Color, shape: Shape): Modifier = drawBehind {
-    if (alpha <= 0.01f) return@drawBehind
+private fun Modifier.cardGlow(alpha: () -> Float, color: Color, shape: Shape): Modifier = drawBehind {
+    val a0 = alpha()
+    if (a0 <= 0.01f) return@drawBehind
     val outline = shape.createOutline(size, layoutDirection, this)
     val layers = listOf(22.dp to 0.08f, 12.dp to 0.14f, 5.dp to 0.30f)
     for ((w, a) in layers) {
-        drawOutline(outline, color.copy(alpha = a * alpha), style = Stroke(width = w.toPx()))
+        drawOutline(outline, color.copy(alpha = a * a0), style = Stroke(width = w.toPx()))
     }
 }
 
@@ -239,6 +273,16 @@ fun AppTile(
         animationSpec = tween(150),
         label = "tileGlow",
     )
+    // «дыхание» сияния: плавное нарастание и угасание
+    val pulse = rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "glowPulse",
+    )
     val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
     val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
     val glass = Prefs.glassMode >= 1
@@ -271,10 +315,10 @@ fun AppTile(
                 .fillMaxWidth()
                 .aspectRatio(16f / 10f)
                 .onGloballyPositioned { tilePos = it.positionInRoot() }
-                .cardGlow(glow, accent.color, shape)
-                .clip(shape)
-                .background(bg)
-                .cardOutline(bd, shape, if (focused || moving) (if (moving) 3.dp else 2.dp) else 1.dp),
+                .cardGlow({ glow * pulse.value }, accent.color, shape)
+                .cardBg(bg, shape)
+                .cardOutline(bd, shape, if (focused || moving) (if (moving) 3.dp else 2.dp) else 1.dp)
+                .clipAA(shape),
         ) {
             if (blurBg) {
                 Canvas(Modifier.matchParentSize()) {
@@ -381,6 +425,15 @@ fun ActionTile(
         animationSpec = tween(150),
         label = "actGlow",
     )
+    val pulse = rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "glowPulse",
+    )
     val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
     val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
     val glass = Prefs.glassMode >= 1
@@ -413,10 +466,10 @@ fun ActionTile(
                 .width(cellW)
                 .height(cellW * 10f / 16f)
                 .onGloballyPositioned { tilePos = it.positionInRoot() }
-                .cardGlow(glow, accent.color, shape)
-                .clip(shape)
-                .background(bg)
-                .cardOutline(bd, shape, if (focused) 2.dp else 1.dp),
+                .cardGlow({ glow * pulse.value }, accent.color, shape)
+                .cardBg(bg, shape)
+                .cardOutline(bd, shape, if (focused) 2.dp else 1.dp)
+                .clipAA(shape),
             contentAlignment = Alignment.Center,
         ) {
             if (blurBg) {

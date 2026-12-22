@@ -72,6 +72,8 @@ private fun buildSettings(
     versionLabel: String,
     updateNote: String,
     checking: Boolean,
+    downloading: Boolean,
+    progress: Int,
     onCheckUpdate: () -> Unit,
     bump: () -> Unit,
     pickWallpaper: () -> Unit,
@@ -208,6 +210,7 @@ private fun buildSettings(
             "Автор: drts · Помощник-создатель: Hermes AI · github.com/drts-sv/drtsLauncher",
             when {
                 checking -> "Проверяем обновления…"
+                downloading -> "Скачиваю… $progress%"
                 updateNote.isNotEmpty() -> updateNote
                 else -> versionLabel
             },
@@ -240,25 +243,59 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     }
     var updateNote by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0) }
+    var updateInfo by remember { mutableStateOf<Updates.Info?>(null) }
     var backupNote by remember { mutableStateOf("") }
     var restoreNote by remember { mutableStateOf("") }
     var busyBackup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val rows = remember(rev, updateNote, checking, backupNote, restoreNote) {
+    val rows = remember(rev, updateNote, checking, downloading, progress, backupNote, restoreNote) {
         buildSettings(
             ctx,
             versionLabel,
             updateNote,
             checking,
+            downloading,
+            progress,
             onCheckUpdate = {
-                if (!checking) {
-                    checking = true
-                    updateNote = ""
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) { Updates.check(versionName) }
-                        updateNote = r
-                        checking = false
+                if (!checking && !downloading) {
+                    val inf = updateInfo
+                    if (inf != null) {
+                        // обновление найдено — скачиваем и отдаём установщику
+                        if (!Updates.canInstall(ctx)) {
+                            updateNote = "Разрешите установку неизвестных приложений и нажмите ОК"
+                            Updates.openInstallPermission(ctx)
+                        } else {
+                            downloading = true
+                            progress = 0
+                            updateNote = ""
+                            scope.launch {
+                                val f = withContext(Dispatchers.IO) {
+                                    Updates.download(ctx, inf) { p -> progress = p }
+                                }
+                                downloading = false
+                                if (f == null) {
+                                    updateNote = "Не удалось скачать обновление"
+                                } else {
+                                    val ok = Updates.install(ctx, f)
+                                    updateNote = if (ok) "Открыт установщик ${inf.tag}" else "Не удалось запустить установщик"
+                                }
+                            }
+                        }
+                    } else {
+                        checking = true
+                        updateNote = ""
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { Updates.check(versionName) }
+                            val found = if (r.startsWith("Доступно обновление")) {
+                                withContext(Dispatchers.IO) { Updates.latest() }
+                            } else null
+                            updateInfo = found
+                            updateNote = if (found != null) "$r — ОК: скачать и установить" else r
+                            checking = false
+                        }
                     }
                 }
             },
