@@ -103,15 +103,13 @@ object Prefs {
         get() = sp.getInt("cardAlpha", 100)
         set(v) { sp.edit().putInt("cardAlpha", v.coerceIn(0, 100)).apply() }
 
-    /** Эффект стекла: блик сверху и светлая грань у плиток. */
-    var cardGlass: Boolean
-        get() = sp.getBoolean("cardGlass", false)
-        set(v) { sp.edit().putBoolean("cardGlass", v).apply() }
-
-    /** Настоящее стекло: под плиткой рисуется размытый кусок обоев (как в iOS). */
-    var glassBlur: Boolean
-        get() = sp.getBoolean("glassBlur", false)
-        set(v) { sp.edit().putBoolean("glassBlur", v).apply() }
+    /** Эффект стекла: 0 — выкл, 1 — блик и светлая грань, 2 — то же + размытые обои под плиткой. */
+    var glassMode: Int
+        get() = sp.getInt(
+            "glassMode",
+            if (sp.getBoolean("glassBlur", false)) 2 else if (sp.getBoolean("cardGlass", false)) 1 else 0,
+        ).coerceIn(0, 2)
+        set(v) { sp.edit().putInt("glassMode", v.coerceIn(0, 2)).apply() }
 
     fun favorites(): List<String> = readList("favorites")
     fun favorites(list: List<String>) = writeList("favorites", list)

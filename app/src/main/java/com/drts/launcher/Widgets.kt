@@ -241,8 +241,8 @@ fun AppTile(
     )
     val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
     val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
-    val glass = Prefs.cardGlass
-    val blurBg = Prefs.glassBlur
+    val glass = Prefs.glassMode >= 1
+    val blurBg = Prefs.glassMode >= 2
     var tilePos by remember { mutableStateOf(Offset.Zero) }
     val bg by animateColorAsState(
         targetValue = if (blurBg) Color.Transparent
@@ -383,8 +383,8 @@ fun ActionTile(
     )
     val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
     val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
-    val glass = Prefs.cardGlass
-    val blurBg = Prefs.glassBlur
+    val glass = Prefs.glassMode >= 1
+    val blurBg = Prefs.glassMode >= 2
     var tilePos by remember { mutableStateOf(Offset.Zero) }
     val bg by animateColorAsState(
         targetValue = if (blurBg) Color.Transparent

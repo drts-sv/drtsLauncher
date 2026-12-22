@@ -146,8 +146,21 @@ private fun buildSettings(
                 onRight = { stepA(10) },
             )
         },
-        bool("Эффект стекла", "Блик сверху и светлая грань у плиток", { Prefs.cardGlass }, { Prefs.cardGlass = it }),
-        bool("Стекло с размытием", "Размытые обои под плиткой, как в iOS", { Prefs.glassBlur }, { Prefs.glassBlur = it }),
+        run {
+            val names = listOf("Выкл", "Вкл", "Вкл с размытием")
+            val stepG: (Int) -> Unit = { d ->
+                Prefs.glassMode = (Prefs.glassMode + d + 3) % 3
+                bump()
+            }
+            SettingRow(
+                "Эффект стекла",
+                "Блик и светлая грань; с размытием — обои под плиткой, как в iOS",
+                names[Prefs.glassMode],
+                onOk = { stepG(1) },
+                onLeft = { stepG(-1) },
+                onRight = { stepG(1) },
+            )
+        },
         run {
             val (free, total) = memStats(ctx)
             SettingRow(
