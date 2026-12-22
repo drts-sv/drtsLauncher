@@ -1,0 +1,108 @@
+package com.drts.launcher
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+
+/**
+ * Настройки и списки лончера в SharedPreferences.
+ * Избранное/недавние — строки "pkg/activity": обновление приложения пакет не меняет,
+ * поэтому запись остаётся; чистка — только по сверке с установленными пакетами.
+ */
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    fun init(c: Context) {
+        if (!::sp.isInitialized) {
+            sp = c.applicationContext.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        }
+    }
+
+    var clock24: Boolean
+        get() = sp.getBoolean("clock24", true)
+        set(v) { sp.edit().putBoolean("clock24", v).apply() }
+
+    var showDate: Boolean
+        get() = sp.getBoolean("showDate", true)
+        set(v) { sp.edit().putBoolean("showDate", v).apply() }
+
+    var showRecents: Boolean
+        get() = sp.getBoolean("showRecents", true)
+        set(v) { sp.edit().putBoolean("showRecents", v).apply() }
+
+    var showLabels: Boolean
+        get() = sp.getBoolean("showLabels", true)
+        set(v) { sp.edit().putBoolean("showLabels", v).apply() }
+
+    var columns: Int
+        get() = sp.getInt("columns", 5).coerceIn(4, 7)
+        set(v) { sp.edit().putInt("columns", v.coerceIn(4, 7)).apply() }
+
+    /** URI обоев из публичного хранилища (SAF), пусто — фон темы. */
+    var wallpaper: String
+        get() = sp.getString("wallpaper", "") ?: ""
+        set(v) { sp.edit().putString("wallpaper", v).apply() }
+
+    /** Прижать сетку карточек к нижнему краю экрана. */
+    var alignBottom: Boolean
+        get() = sp.getBoolean("alignBottom", false)
+        set(v) { sp.edit().putBoolean("alignBottom", v).apply() }
+
+    /** Кэш погоды: время обновления, температура, код WMO, город. */
+    var weatherTs: Long
+        get() = sp.getLong("weatherTs", 0L)
+        set(v) { sp.edit().putLong("weatherTs", v).apply() }
+
+    var weatherTemp: Int
+        get() = sp.getInt("weatherTemp", 0)
+        set(v) { sp.edit().putInt("weatherTemp", v).apply() }
+
+    var weatherCode: Int
+        get() = sp.getInt("weatherCode", 0)
+        set(v) { sp.edit().putInt("weatherCode", v).apply() }
+
+    var weatherCity: String
+        get() = sp.getString("weatherCity", "") ?: ""
+        set(v) { sp.edit().putString("weatherCity", v).apply() }
+
+    /** Результат последней очистки памяти, МБ (0 — ещё не чистили в этой сессии настроек). */
+    var memFreed: Int
+        get() = sp.getInt("memFreed", 0)
+        set(v) { sp.edit().putInt("memFreed", v).apply() }
+
+    var themeKey: String
+        get() = sp.getString("theme", "aurora") ?: "aurora"
+        set(v) { sp.edit().putString("theme", v).apply() }
+
+    var accentIndex: Int
+        get() = sp.getInt("accent", 0)
+        set(v) { sp.edit().putInt("accent", v).apply() }
+
+    fun favorites(): List<String> = readList("favorites")
+    fun favorites(list: List<String>) = writeList("favorites", list)
+
+    fun recents(): List<String> = readList("recents")
+    fun recents(list: List<String>) = writeList("recents", list)
+
+    fun addRecent(comp: String) {
+        val l = recents().toMutableList()
+        l.remove(comp)
+        l.add(0, comp)
+        while (l.size > 12) l.removeAt(l.size - 1)
+        recents(l)
+    }
+
+    private fun readList(key: String): List<String> {
+        val raw = sp.getString(key, null) ?: return emptyList()
+        return try {
+            val a = JSONArray(raw)
+            (0 until a.length()).mapNotNull { i -> a.optString(i, "").takeIf { it.isNotEmpty() } }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeList(key: String, list: List<String>) {
+        sp.edit().putString(key, JSONArray(list as Collection<Any>).toString()).apply()
+    }
+}

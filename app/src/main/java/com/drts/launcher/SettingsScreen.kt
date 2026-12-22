@@ -1,0 +1,316 @@
+package com.drts.launcher
+
+import android.view.KeyEvent as AK
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+data class SettingRow(
+    val title: String,
+    val hint: String = "",
+    val value: String = "",
+    val onOk: (() -> Unit)? = null,
+    val onLeft: (() -> Unit)? = null,
+    val onRight: (() -> Unit)? = null,
+)
+
+private fun onOff(v: Boolean): String = if (v) "Вкл" else "Выкл"
+
+private fun cycleTheme(dir: Int) {
+    val i = BG_THEMES.indexOfFirst { it.key == Prefs.themeKey }.let { if (it < 0) 0 else it }
+    val n = (i + dir + BG_THEMES.size) % BG_THEMES.size
+    Prefs.themeKey = BG_THEMES[n].key
+}
+
+private fun cycleAccent(dir: Int) {
+    val n = (Prefs.accentIndex + dir + ACCENTS.size) % ACCENTS.size
+    Prefs.accentIndex = n
+}
+
+private fun buildSettings(
+    ctx: android.content.Context,
+    versionLabel: String,
+    updateNote: String,
+    checking: Boolean,
+    onCheckUpdate: () -> Unit,
+    bump: () -> Unit,
+    pickWallpaper: () -> Unit,
+): List<SettingRow> {
+    fun bool(title: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit): SettingRow {
+        val t: () -> Unit = { set(!get()); bump() }
+        return SettingRow(title, hint, onOff(get()), onOk = t, onLeft = t, onRight = t)
+    }
+    fun intOpt(title: String, hint: String, get: () -> Int, set: (Int) -> Unit): SettingRow {
+        val dec: () -> Unit = { set(get() - 1); bump() }
+        val inc: () -> Unit = { set(get() + 1); bump() }
+        return SettingRow(title, hint, get().toString(), onOk = inc, onLeft = dec, onRight = inc)
+    }
+    val themeName = BG_THEMES.firstOrNull { it.key == Prefs.themeKey }?.name ?: BG_THEMES[0].name
+    val accentName = ACCENTS.getOrElse(Prefs.accentIndex) { ACCENTS[0] }.name
+    return listOf<SettingRow?>(
+        SettingRow(
+            "Системные настройки",
+            "Раздел Android TV: сеть, экран, звук…",
+            "",
+            onOk = { openSystemSettings(ctx) },
+        ),
+        SettingRow(
+            "Тема фона", "Цветовая схема лончера", themeName,
+            onOk = { cycleTheme(1); bump() },
+            onLeft = { cycleTheme(-1); bump() },
+            onRight = { cycleTheme(1); bump() },
+        ),
+        SettingRow(
+            "Акцент", "Цвет обводки и выделения", accentName,
+            onOk = { cycleAccent(1); bump() },
+            onLeft = { cycleAccent(-1); bump() },
+            onRight = { cycleAccent(1); bump() },
+        ),
+        bool("Часы 24 часа", "Формат времени в шапке", { Prefs.clock24 }, { Prefs.clock24 = it }),
+        bool("Дата под часами", "", { Prefs.showDate }, { Prefs.showDate = it }),
+        bool("Строка недавних", "Последние запуски на главном", { Prefs.showRecents }, { Prefs.showRecents = it }),
+        bool("Подписи приложений", "Имена под иконками", { Prefs.showLabels }, { Prefs.showLabels = it }),
+        bool("Карточки по нижнему краю", "Сетка прижата к низу экрана", { Prefs.alignBottom }, { Prefs.alignBottom = it }),
+        intOpt("Колонок в сетке", "4 – 7", { Prefs.columns }, { Prefs.columns = it.coerceIn(4, 7) }),
+        run {
+            val (free, total) = memStats(ctx)
+            SettingRow(
+                "Очистить память",
+                "Закрыть фоновые приложения  ·  свободно ${fmtMem(free)} из ${fmtMem(total)}",
+                if (Prefs.memFreed > 0) "освобождено ${Prefs.memFreed} МБ" else "",
+                onOk = {
+                    val freed = cleanMemory(ctx)
+                    Prefs.memFreed = (freed / (1024L * 1024L)).toInt()
+                    bump()
+                },
+            )
+        },
+        SettingRow(
+            "Обои рабочего стола",
+            "Галерея обоев, фото из памяти или USB-накопителя",
+            if (Prefs.wallpaper.isEmpty()) "Фон темы" else "Фото",
+            onOk = { pickWallpaper() },
+        ),
+        if (Prefs.wallpaper.isNotEmpty()) {
+            SettingRow(
+                "Сбросить обои",
+                "Вернуть фон темы",
+                "",
+                onOk = { Prefs.wallpaper = ""; bump() },
+            )
+        } else null,
+        SettingRow("Очистить недавние", "Убрать историю запусков", "", onOk = { Prefs.recents(emptyList()); bump() }),
+        SettingRow("Сбросить избранное", "Открепить все приложения", "", onOk = { Prefs.favorites(emptyList()); bump() }),
+        SettingRow(
+            "О приложении",
+            "Автор: drts · Помощник-создатель: Hermes AI · github.com/drts-sv/drtsLauncher",
+            when {
+                checking -> "Проверяем обновления…"
+                updateNote.isNotEmpty() -> updateNote
+                else -> versionLabel
+            },
+            onOk = onCheckUpdate,
+        ),
+    ).filterNotNull()
+}
+
+@Composable
+fun SettingsScreen(theme: BgTheme, accent: Accent) {
+    val ctx = LocalContext.current
+    val rev = Events.settings
+    var sel by remember { mutableIntStateOf(0) }
+
+    // сброс «освобождено N МБ» при новом входе в настройки
+    LaunchedEffect(Unit) {
+        if (Prefs.memFreed != 0) {
+            Prefs.memFreed = 0
+            Events.settings++
+        }
+    }
+    val versionName = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?" }.getOrDefault("?")
+    }
+    val versionLabel = remember {
+        runCatching {
+            val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            "drts Launcher ${pi.versionName ?: "?"} · сборка ${pi.longVersionCode}"
+        }.getOrDefault("drts Launcher")
+    }
+    var updateNote by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val rows = remember(rev, updateNote, checking) {
+        buildSettings(
+            ctx,
+            versionLabel,
+            updateNote,
+            checking,
+            onCheckUpdate = {
+                if (!checking) {
+                    checking = true
+                    updateNote = ""
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Updates.check(versionName) }
+                        updateNote = r
+                        checking = false
+                    }
+                }
+            },
+            bump = { Events.settings++ },
+        ) {
+            Ui.screen = Screen.WALLPAPERS
+        }
+    }
+    val focus = remember { FocusRequester() }
+    grabRootFocus(focus)
+    val listState = rememberLazyListState()
+    LaunchedEffect(sel) { runCatching { listState.animateScrollToItem(sel) } }
+
+    val okRef = rememberUpdatedState(newValue = { rows.getOrNull(sel)?.onOk?.invoke() })
+    val leftRef = rememberUpdatedState(newValue = { rows.getOrNull(sel)?.onLeft?.invoke() })
+    val rightRef = rememberUpdatedState(newValue = { rows.getOrNull(sel)?.onRight?.invoke() })
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(focus)
+            .focusable()
+            .onPreviewKeyEvent { ev ->
+                val kc = ev.nativeKeyEvent.keyCode
+                val down = ev.type == KeyEventType.KeyDown
+                when (kc) {
+                    AK.KEYCODE_DPAD_UP -> {
+                        if (down && sel > 0) sel--
+                        true
+                    }
+                    AK.KEYCODE_DPAD_DOWN -> {
+                        if (down && sel < rows.lastIndex) sel++
+                        true
+                    }
+                    AK.KEYCODE_DPAD_LEFT -> {
+                        if (down) leftRef.value()
+                        true
+                    }
+                    AK.KEYCODE_DPAD_RIGHT -> {
+                        if (down) rightRef.value()
+                        true
+                    }
+                    AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
+                        if (down && ev.nativeKeyEvent.repeatCount == 0) okRef.value()
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 24.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Text("Настройки", color = theme.text, fontSize = 32.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "↑↓ — выбор  ·  ← → — изменить  ·  OK — переключить",
+                    color = theme.text2.copy(alpha = 0.75f),
+                    fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(rows) { i, row ->
+                    SettingRowView(row, i == sel, theme, accent)
+                }
+            }
+            HintBar("BACK — на главный экран", theme)
+        }
+    }
+}
+
+@Composable
+private fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, accent: Accent) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (focused) theme.panelHi else theme.panel.copy(alpha = 0.45f))
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) accent.color else Color.White.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(14.dp),
+            )
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                row.title,
+                color = theme.text,
+                fontSize = 18.sp,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (row.hint.isNotEmpty()) {
+                Text(
+                    row.hint,
+                    color = theme.text2,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (row.value.isNotEmpty()) {
+            Text(
+                row.value,
+                color = if (focused) accent.color else theme.text2,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
+    }
+}
