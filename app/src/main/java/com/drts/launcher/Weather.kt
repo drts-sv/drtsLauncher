@@ -1,6 +1,5 @@
 package com.drts.launcher
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -17,7 +16,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Погода: ipinfo.io (координаты по IP) + open-meteo (текущая погода). Без ключей. */
-data class WeatherInfo(val temp: Int, val code: Int, val city: String) {
+data class WeatherInfo(val temp: Int, val code: Int, val city: String, val precip: Int = -1) {
     val label: String get() = wmoLabel(code)
 }
 
@@ -73,7 +72,7 @@ object WeatherRepo {
     fun cached(): WeatherInfo? {
         val ts = Prefs.weatherTs
         if (ts == 0L) return null
-        return WeatherInfo(Prefs.weatherTemp, Prefs.weatherCode, Prefs.weatherCity)
+        return WeatherInfo(Prefs.weatherTemp, Prefs.weatherCode, Prefs.weatherCity, Prefs.weatherPrecip)
     }
 
     fun stale(now: Long = System.currentTimeMillis()): Boolean = now - Prefs.weatherTs > TTL
@@ -96,6 +95,7 @@ object WeatherRepo {
         var temp: Int? = ha?.let { Math.round(it).toInt() }
         var code = -1
         var city = ""
+        var precip = -1
         run {
             val ip = httpGetText("https://ipinfo.io/json")
             val loc = ip?.let { Regex("\"loc\"\\s*:\\s*\"([-0-9.]+),([-0-9.]+)\"").find(it) }
@@ -105,7 +105,8 @@ object WeatherRepo {
                 city = ip.let { Regex("\"city\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) } ?: ""
                 val w = httpGetText(
                     "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                        "&current=temperature_2m,weather_code&timezone=auto"
+                        "&current=temperature_2m,weather_code" +
+                        "&hourly=precipitation_probability&forecast_hours=1&timezone=auto"
                 )
                 val cur = w?.let { Regex("\"current\"\\s*:\\s*\\{([^}]*)\\}").find(it)?.groupValues?.get(1) }
                 if (cur != null) {
@@ -113,14 +114,18 @@ object WeatherRepo {
                     code = Regex("\"weather_code\"\\s*:\\s*([0-9]+)").find(cur)?.groupValues?.get(1)?.toIntOrNull() ?: -1
                     if (temp == null && t != null) temp = Math.round(t).toInt()
                 }
+                precip = w?.let {
+                    Regex("\"precipitation_probability\"\\s*:\\s*\\[\\s*([0-9]+)").find(it)?.groupValues?.get(1)?.toIntOrNull()
+                } ?: -1
             }
         }
         if (temp == null) return null
-        val info = WeatherInfo(temp, code, city)
+        val info = WeatherInfo(temp, code, city, precip)
         Prefs.weatherTs = System.currentTimeMillis()
         Prefs.weatherTemp = info.temp
         Prefs.weatherCode = info.code
         Prefs.weatherCity = info.city
+        Prefs.weatherPrecip = info.precip
         return info
     }
 }

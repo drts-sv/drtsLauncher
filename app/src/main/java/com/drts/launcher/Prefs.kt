@@ -65,6 +65,11 @@ object Prefs {
         get() = sp.getString("weatherCity", "") ?: ""
         set(v) { sp.edit().putString("weatherCity", v).apply() }
 
+    /** Вероятность осадков, % (0..100). -1 — ещё не приходило. */
+    var weatherPrecip: Int
+        get() = sp.getInt("weatherPrecip", -1)
+        set(v) { sp.edit().putInt("weatherPrecip", v).apply() }
+
     /** Результат последней очистки памяти, МБ (0 — ещё не чистили в этой сессии настроек). */
     var memFreed: Int
         get() = sp.getInt("memFreed", 0)
@@ -78,8 +83,51 @@ object Prefs {
         get() = sp.getInt("accent", 0)
         set(v) { sp.edit().putInt("accent", v).apply() }
 
+    /** Форма карточек на главном: rounded | rect | trapezoid | irregular. */
+    var cardShape: String
+        get() = sp.getString("cardShape", "rounded") ?: "rounded"
+        set(v) { sp.edit().putString("cardShape", v).apply() }
+
     fun favorites(): List<String> = readList("favorites")
     fun favorites(list: List<String>) = writeList("favorites", list)
+
+    /** Снимок всех настроек (для бэкапа). */
+    fun snapshot(): Map<String, Any?> = sp.all
+
+    /** Записать настройки из бэкапа (значения org.json, типы сохраняем); вернуть число ключей. */
+    fun restoreAll(pj: org.json.JSONObject): Int {
+        val ed = sp.edit()
+        // бэкап — полный снимок: сначала сбрасываем текущие ключи, иначе
+        // настройки, отсутствовавшие в бэкапе (значение по умолчанию), останутся изменёнными
+        ed.clear()
+        var n = 0
+        pj.keys().forEach { k ->
+            when (val raw = pj.opt(k)) {
+                is Boolean -> ed.putBoolean(k, raw)
+                is Int -> ed.putInt(k, raw)
+                is Long -> ed.putLong(k, raw)
+                is Double -> if (raw == Math.floor(raw) && Math.abs(raw) < 2e9) ed.putInt(k, raw.toInt())
+                            else ed.putFloat(k, raw.toFloat())
+                else -> {
+                    val str = raw?.toString() ?: return@forEach
+                    val b = str.toBooleanStrictOrNull()
+                    val l = str.toLongOrNull()
+                    val f = str.toFloatOrNull()
+                    when {
+                        b != null -> ed.putBoolean(k, b)
+                        l != null && l in Int.MIN_VALUE..Int.MAX_VALUE && str.none { it == '.' || it == 'e' } ->
+                            ed.putInt(k, l.toInt())
+                        l != null -> ed.putLong(k, l)
+                        f != null -> ed.putFloat(k, f)
+                        else -> ed.putString(k, str)
+                    }
+                }
+            }
+            n++
+        }
+        ed.apply()
+        return n
+    }
 
     fun recents(): List<String> = readList("recents")
     fun recents(list: List<String>) = writeList("recents", list)

@@ -75,6 +75,10 @@ private fun buildSettings(
     onCheckUpdate: () -> Unit,
     bump: () -> Unit,
     pickWallpaper: () -> Unit,
+    backupMsg: String,
+    restoreMsg: String,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
 ): List<SettingRow> {
     fun bool(title: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit): SettingRow {
         val t: () -> Unit = { set(!get()); bump() }
@@ -113,6 +117,22 @@ private fun buildSettings(
         bool("Карточки по нижнему краю", "Сетка прижата к низу экрана", { Prefs.alignBottom }, { Prefs.alignBottom = it }),
         intOpt("Колонок в сетке", "4 – 7", { Prefs.columns }, { Prefs.columns = it.coerceIn(4, 7) }),
         run {
+            val shapeName = CARD_SHAPES.firstOrNull { it.first == Prefs.cardShape }?.second ?: CARD_SHAPES[0].second
+            val step: (Int) -> Unit = { dir ->
+                val i = CARD_SHAPES.indexOfFirst { it.first == Prefs.cardShape }.let { if (it < 0) 0 else it }
+                Prefs.cardShape = CARD_SHAPES[(i + dir + CARD_SHAPES.size) % CARD_SHAPES.size].first
+                bump()
+            }
+            SettingRow(
+                "Форма карточек",
+                "Внешний вид плиток на главном",
+                shapeName,
+                onOk = { step(1) },
+                onLeft = { step(-1) },
+                onRight = { step(1) },
+            )
+        },
+        run {
             val (free, total) = memStats(ctx)
             SettingRow(
                 "Очистить память",
@@ -141,6 +161,18 @@ private fun buildSettings(
         } else null,
         SettingRow("Очистить недавние", "Убрать историю запусков", "", onOk = { Prefs.recents(emptyList()); bump() }),
         SettingRow("Сбросить избранное", "Открепить все приложения", "", onOk = { Prefs.favorites(emptyList()); bump() }),
+        SettingRow(
+            "Сохранить бэкап настроек",
+            "Все настройки и избранное → backupДДММГГ.json в папке приложения",
+            backupMsg.ifEmpty { "Сохранить" },
+            onOk = onBackup,
+        ),
+        SettingRow(
+            "Восстановить из бэкапа",
+            "Последний backup*.json из папки приложения, лончер перезапустится",
+            restoreMsg.ifEmpty { "Восстановить" },
+            onOk = onRestore,
+        ),
         SettingRow(
             "О приложении",
             "Автор: drts · Помощник-создатель: Hermes AI · github.com/drts-sv/drtsLauncher",
@@ -178,9 +210,12 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     }
     var updateNote by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
+    var backupNote by remember { mutableStateOf("") }
+    var restoreNote by remember { mutableStateOf("") }
+    var busyBackup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val rows = remember(rev, updateNote, checking) {
+    val rows = remember(rev, updateNote, checking, backupNote, restoreNote) {
         buildSettings(
             ctx,
             versionLabel,
@@ -198,9 +233,41 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                 }
             },
             bump = { Events.settings++ },
-        ) {
-            Ui.screen = Screen.WALLPAPERS
-        }
+            pickWallpaper = { Ui.screen = Screen.WALLPAPERS },
+            backupMsg = backupNote,
+            restoreMsg = restoreNote,
+            onBackup = {
+                if (!busyBackup) {
+                    busyBackup = true
+                    backupNote = "Сохраняю…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Backup.export(ctx) }
+                        backupNote = r.fold(
+                            { "сохранено: ${it.substringAfterLast('/')}" },
+                            { "ошибка: ${it.message}" },
+                        )
+                        busyBackup = false
+                    }
+                }
+            },
+            onRestore = {
+                val f = Backup.latest(ctx)
+                if (f == null) {
+                    restoreNote = "Файл бэкапа не найден"
+                } else {
+                    restoreNote = "Восстанавливаю…"
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Backup.restore(ctx, f.absolutePath) }
+                        r.onSuccess { restoreNote = it }
+                        r.onFailure { restoreNote = "ошибка: ${it.message}" }
+                        if (r.isSuccess) {
+                            kotlinx.coroutines.delay(700)
+                            Backup.restartApp(ctx)
+                        }
+                    }
+                }
+            },
+        )
     }
     val focus = remember { FocusRequester() }
     grabRootFocus(focus)

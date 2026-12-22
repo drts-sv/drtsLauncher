@@ -5,7 +5,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent as AK
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +33,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -432,9 +428,9 @@ private fun Header(
     cleaning: Boolean,
 ) {
     val now = rememberTicker()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text(
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            OutlineText(
                 formatClock(now, Prefs.clock24),
                 color = theme.text,
                 fontSize = 58.sp,
@@ -442,7 +438,7 @@ private fun Header(
                 fontWeight = FontWeight.Medium,
             )
             if (Prefs.showDate) {
-                Text(
+                OutlineText(
                     formatDate(now),
                     color = theme.text2,
                     fontSize = 18.sp,
@@ -454,6 +450,8 @@ private fun Header(
         if (weather != null) {
             Spacer(Modifier.width(18.dp))
             WeatherChip(weather, theme, accent)
+            Spacer(Modifier.width(16.dp))
+            Box(Modifier.width(2.dp).height(44.dp).background(Color.White.copy(alpha = 0.22f)))
         }
         Spacer(Modifier.weight(1f))
         NetChip(net = net, focused = netFocused, theme = theme, accent = accent)
@@ -464,29 +462,26 @@ private fun Header(
     }
 }
 
-/** Чип погоды в шапке: глиф, температура, состояние (и город). */
+/** Погода в шапке: без рамки и фона, только глиф и надписи. */
 @Composable
 private fun WeatherChip(w: WeatherInfo, theme: BgTheme, accent: Accent) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(theme.panel.copy(alpha = 0.6f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        WeatherGlyph(code = w.code, color = accent.color, size = 24.dp)
-        Spacer(Modifier.width(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        WeatherGlyph(code = w.code, color = accent.color, size = 32.dp)
+        Spacer(Modifier.width(10.dp))
         Column {
-            Text(
+            OutlineText(
                 if (w.label.isEmpty()) "${w.temp}°" else "${w.temp}°  ${w.label}",
                 color = theme.text,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
-            if (w.city.isNotEmpty()) {
-                Text(w.city, color = theme.text2, fontSize = 11.sp, maxLines = 1)
+            val second = buildList {
+                if (w.city.isNotEmpty()) add(w.city)
+                if (w.precip >= 0) add("осадки ${w.precip}%")
+            }.joinToString(" · ")
+            if (second.isNotEmpty()) {
+                OutlineText(second, color = theme.text2, fontSize = 12.sp, maxLines = 1)
             }
         }
     }

@@ -1,30 +1,39 @@
 package com.drts.launcher
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
-private fun newYearTarget(nowMs: Long): Long {
-    val c = Calendar.getInstance()
-    c.timeInMillis = nowMs
-    val y = c.get(Calendar.YEAR)
-    return Calendar.getInstance().apply {
-        set(y + 1, Calendar.JANUARY, 1, 0, 0, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
+/** Сколько дней после Нового года ещё показываем поздравление. */
+private const val CONGRATS_DAYS = 7
+
+/** Склонение: 1 день, 2–4 дня, 5+ дней. */
+private fun daysWord(n: Int): String {
+    val m10 = n % 10
+    val m100 = n % 100
+    return when {
+        m10 == 1 && m100 != 11 -> "день"
+        m10 in 2..4 && m100 !in 12..14 -> "дня"
+        else -> "дней"
+    }
 }
 
-/** Строка под датой: обратный отсчёт до Нового года (без карточки, в стиле часов и даты). */
+/**
+ * Строка под датой (в стиле часов и даты, без карточки):
+ * - с 1 декабря (за месяц) по 31 декабря — обратный отсчёт;
+ * - 1–7 января — «С Новым годом!»;
+ * - всё остальное время — ничего.
+ */
 @Composable
 fun NewYearLine(theme: BgTheme) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -34,20 +43,30 @@ fun NewYearLine(theme: BgTheme) {
             delay(500)
         }
     }
-    val left = newYearTarget(now) - now
-    val days = (left / 86_400_000L).toInt()
-    val rest = left % 86_400_000L
-    val hh = (rest / 3_600_000L).toInt()
-    val mm = (rest / 60_000L % 60L).toInt()
-    val ss = (rest / 1000L % 60L).toInt()
+    val c = Calendar.getInstance().apply { timeInMillis = now }
+    val month = c.get(Calendar.MONTH)
+    val day = c.get(Calendar.DAY_OF_MONTH)
+    val showCount = month == Calendar.DECEMBER
+    val showCongrats = month == Calendar.JANUARY && day <= CONGRATS_DAYS
+    if (!showCount && !showCongrats) return
 
-    Column(Modifier) {
-        if (left <= 0) {
-            Text("С Новым годом!", color = theme.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Column(Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showCongrats) {
+            OutlineText("С Новым годом!", color = theme.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         } else {
-            Text("До Нового года осталось", color = theme.text2, fontSize = 14.sp)
-            Text(
-                String.format("%d дн  %02d:%02d:%02d", days, hh, mm, ss),
+            val target = Calendar.getInstance().apply {
+                set(c.get(Calendar.YEAR) + 1, Calendar.JANUARY, 1, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val left = (target - now).coerceAtLeast(0L)
+            val days = (left / 86_400_000L).toInt()
+            val rest = left % 86_400_000L
+            val hh = (rest / 3_600_000L).toInt()
+            val mm = (rest / 60_000L % 60L).toInt()
+            val ss = (rest / 1000L % 60L).toInt()
+            OutlineText("До Нового года осталось", color = theme.text2, fontSize = 14.sp)
+            OutlineText(
+                String.format("%d %s  %02d:%02d:%02d", days, daysWord(days), hh, mm, ss),
                 color = theme.text,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
