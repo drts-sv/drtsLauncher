@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -494,10 +493,10 @@ private fun SparkleGlyph(color: Color, size: androidx.compose.ui.unit.Dp = 24.dp
         fun star(cx: Float, cy: Float, r: Float) {
             val p = Path()
             p.moveTo(cx, cy - r)
-            p.quadraticBezierTo(cx, cy, cx + r, cy)
-            p.quadraticBezierTo(cx, cy, cx, cy + r)
-            p.quadraticBezierTo(cx, cy, cx - r, cy)
-            p.quadraticBezierTo(cx, cy, cx, cy - r)
+            p.quadraticTo(cx, cy, cx + r, cy)
+            p.quadraticTo(cx, cy, cx, cy + r)
+            p.quadraticTo(cx, cy, cx - r, cy)
+            p.quadraticTo(cx, cy, cx, cy - r)
             p.close()
             drawPath(p, color)
         }

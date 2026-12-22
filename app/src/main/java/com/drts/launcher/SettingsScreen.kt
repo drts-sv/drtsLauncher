@@ -173,7 +173,7 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     val versionLabel = remember {
         runCatching {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-            "drts Launcher ${pi.versionName ?: "?"} · сборка ${pi.longVersionCode}"
+            "drts Launcher ${pi.versionName ?: "?"} · сборка ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pi)}"
         }.getOrDefault("drts Launcher")
     }
     var updateNote by remember { mutableStateOf("") }
