@@ -161,6 +161,7 @@ private fun buildSettings(
                 onRight = { stepG(1) },
             )
         },
+        bool("Уведомления из Home Assistant", "persistent_notification на главном экране", { Prefs.haNotify }, { Prefs.haNotify = it }),
         run {
             val (free, total) = memStats(ctx)
             SettingRow(

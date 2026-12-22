@@ -5,6 +5,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent as AK
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,9 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,11 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +106,21 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         while (true) {
             delay(15 * 60 * 1000L)
             refresh()
+        }
+    }
+
+    // Уведомления Home Assistant (persistent_notification): при возврате и раз в 45 с
+    val haNotify = Prefs.haNotify
+    var notes by remember { mutableStateOf<List<HaNote>>(emptyList()) }
+    LaunchedEffect(haNotify, Events.resume) {
+        if (!haNotify) {
+            notes = emptyList()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val n = withContext(Dispatchers.IO) { HaNotify.fetch() }
+            if (n != null) notes = n
+            delay(45_000)
         }
     }
 
@@ -358,6 +380,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         val pad = 40.dp
         // 12.dp = горизонтальный contentPadding LazyColumn (6dp×2) — иначе последняя плитка не влезает и ужимается
         val cellW = ((maxWidth - pad * 2 - gap * (cols - 1) - 12.dp) / cols).coerceAtLeast(64.dp)
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 22.dp)) {
             Header(
                 theme = theme,
@@ -412,6 +435,60 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                 },
                 theme,
             )
+        }
+        if (haNotify && notes.isNotEmpty()) {
+            HaNotes(
+                notes,
+                theme,
+                accent,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 38.dp, start = 80.dp, end = 80.dp),
+            )
+        }
+        }
+    }
+}
+
+/** Плашки уведомлений Home Assistant поверх сетки. */
+@Composable
+private fun HaNotes(notes: List<HaNote>, theme: BgTheme, accent: Accent, modifier: Modifier = Modifier) {
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        notes.take(2).forEach { n ->
+            Column(
+                Modifier
+                    .padding(top = 6.dp)
+                    .widthIn(max = 620.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(theme.panelHi.copy(alpha = 0.94f))
+                    .border(1.dp, accent.color.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                if (n.title.isNotEmpty()) {
+                    Text(
+                        n.title,
+                        color = accent.color,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (n.message.isNotEmpty()) {
+                    Text(
+                        n.message,
+                        color = theme.text,
+                        fontSize = 14.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

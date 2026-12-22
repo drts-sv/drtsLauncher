@@ -111,6 +111,11 @@ object Prefs {
         ).coerceIn(0, 2)
         set(v) { sp.edit().putInt("glassMode", v.coerceIn(0, 2)).apply() }
 
+    /** Показывать уведомления из Home Assistant (persistent_notification) на главном экране. */
+    var haNotify: Boolean
+        get() = sp.getBoolean("haNotify", true)
+        set(v) { sp.edit().putBoolean("haNotify", v).apply() }
+
     fun favorites(): List<String> = readList("favorites")
     fun favorites(list: List<String>) = writeList("favorites", list)
 
