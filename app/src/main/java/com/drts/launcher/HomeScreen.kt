@@ -390,10 +390,12 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                             key(itemKey(item)) {
                                 Box(Modifier.width(cellW)) {
                                     val f = (selRow == ri + 1 && ci == c)
+                                    // трапеции развёрнуты вершинами через одну карточку
+                                    val flip = (ri + ci) % 2 == 1
                                     when (item) {
-                                        is HItem.Fav -> AppTile(item.e, f, theme, accent, showLabels, moving = f && moving)
-                                        is HItem.Recent -> AppTile(item.e, f, theme, accent, showLabels, small = true)
-                                        HItem.AddApps -> ActionTile("＋", "Все приложения", f, theme, accent, showLabels, cellW)
+                                        is HItem.Fav -> AppTile(item.e, f, theme, accent, showLabels, moving = f && moving, flip = flip)
+                                        is HItem.Recent -> AppTile(item.e, f, theme, accent, showLabels, small = true, flip = flip)
+                                        HItem.AddApps -> ActionTile("Все приложения", f, theme, accent, showLabels, cellW, flip = flip)
                                     }
                                 }
                             }

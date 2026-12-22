@@ -70,7 +70,8 @@ private fun loadWallpaper(path: String): ImageBitmap? {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(f.absolutePath, bounds)
                 var sample = 1
-                while (bounds.outWidth / (sample * 2) >= 1920) sample *= 2
+                // ограничиваем и по ширине, и по высоте: большие PNG иначе декодируются десятки секунд
+                while (bounds.outWidth / (sample * 2) >= 1920 || bounds.outHeight / (sample * 2) >= 1080) sample *= 2
                 val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                 BitmapFactory.decodeFile(f.absolutePath, opts)?.asImageBitmap()
             } catch (_: Exception) {

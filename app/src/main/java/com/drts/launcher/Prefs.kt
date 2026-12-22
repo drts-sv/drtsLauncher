@@ -98,6 +98,16 @@ object Prefs {
         get() = sp.getString("cardShape", "rounded") ?: "rounded"
         set(v) { sp.edit().putString("cardShape", v).apply() }
 
+    /** Прозрачность плиток, %: 0 — насквозь, 100 — плотные. */
+    var cardAlpha: Int
+        get() = sp.getInt("cardAlpha", 60)
+        set(v) { sp.edit().putInt("cardAlpha", v.coerceIn(0, 100)).apply() }
+
+    /** Эффект стекла: блик сверху и светлая грань у плиток. */
+    var cardGlass: Boolean
+        get() = sp.getBoolean("cardGlass", false)
+        set(v) { sp.edit().putBoolean("cardGlass", v).apply() }
+
     fun favorites(): List<String> = readList("favorites")
     fun favorites(list: List<String>) = writeList("favorites", list)
 

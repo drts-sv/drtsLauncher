@@ -139,8 +139,9 @@ private object WpGallery {
         val b = httpGetBytes(full, 30000, 16 * 1024 * 1024) ?: return false
         return try {
             val dir = File(ctx.filesDir, "wallpapers").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
-            val dst = File(dir, "wallpaper.jpg")
+            // новое имя на каждый выбор: иначе путь не меняется и закэшированные обои не перезагрузятся
+            val dst = File(dir, "wallpaper-${System.currentTimeMillis()}.jpg")
+            dir.listFiles()?.forEach { if (it.name != dst.name) it.delete() }
             dst.outputStream().use { it.write(b) }
             Prefs.wallpaper = dst.absolutePath
             Events.settings++
@@ -200,9 +201,10 @@ private fun listDir(dir: File): List<WpItem> {
 fun applyWallpaperFile(ctx: Context, src: String): Boolean {
     return try {
         val dir = File(ctx.filesDir, "wallpapers").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
         val ext = src.substringAfterLast('.', "jpg").lowercase().take(4)
-        val dst = File(dir, "wallpaper.$ext")
+        // новое имя на каждый выбор: иначе путь не меняется и закэшированные обои не перезагрузятся
+        val dst = File(dir, "wallpaper-${System.currentTimeMillis()}.$ext")
+        dir.listFiles()?.forEach { if (it.name != dst.name) it.delete() }
         File(src).inputStream().use { i -> dst.outputStream().use { o -> i.copyTo(o) } }
         Prefs.wallpaper = dst.absolutePath
         Events.settings++
@@ -232,6 +234,7 @@ fun WallpaperScreen(theme: BgTheme, accent: Accent) {
     var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     var sel by remember { mutableIntStateOf(0) }
     val cols = if (gallery) 4 else 5
     val count = if (gallery) photos.size else items.size
@@ -304,10 +307,11 @@ fun WallpaperScreen(theme: BgTheme, accent: Accent) {
                                 val ph = photos.getOrNull(sel)
                                 if (ph != null) {
                                     busy = true
+                                    failed = false
                                     scope.launch {
                                         val ok = withContext(Dispatchers.IO) { WpGallery.apply(ctx, ph.full) }
                                         busy = false
-                                        if (ok) Ui.screen = Screen.HOME
+                                        if (ok) Ui.screen = Screen.HOME else failed = true
                                     }
                                 }
                             } else {
@@ -375,12 +379,13 @@ fun WallpaperScreen(theme: BgTheme, accent: Accent) {
                 Text(
                     when {
                         busy -> "Загрузка обоев…"
+                        failed -> "Не удалось скачать обои — проверьте интернет"
                         gallery && loading && photos.isEmpty() -> "Загружаем подборку…"
                         gallery -> "OK — поставить  ·  BACK — назад"
                         !granted && curDir != null -> "Нужен доступ к памяти"
                         else -> "OK — открыть / поставить  ·  BACK — назад"
                     },
-                    color = if (busy) accent.color else theme.text2.copy(alpha = 0.75f),
+                    color = if (busy || failed) accent.color else theme.text2.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                     fontWeight = if (busy) FontWeight.SemiBold else FontWeight.Normal,
                 )

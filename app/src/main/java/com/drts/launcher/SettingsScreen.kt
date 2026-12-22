@@ -133,6 +133,21 @@ private fun buildSettings(
             )
         },
         run {
+            val stepA: (Int) -> Unit = { d ->
+                Prefs.cardAlpha = (Prefs.cardAlpha + d).coerceIn(0, 100)
+                bump()
+            }
+            SettingRow(
+                "Прозрачность карточек",
+                "0 — насквозь, 100 — плотные",
+                "${Prefs.cardAlpha}%",
+                onOk = { stepA(10) },
+                onLeft = { stepA(-10) },
+                onRight = { stepA(10) },
+            )
+        },
+        bool("Эффект стекла", "Блик сверху и светлая грань у плиток", { Prefs.cardGlass }, { Prefs.cardGlass = it }),
+        run {
             val (free, total) = memStats(ctx)
             SettingRow(
                 "Очистить память",
@@ -273,6 +288,8 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     grabRootFocus(focus)
     val listState = rememberLazyListState()
     LaunchedEffect(sel) { runCatching { listState.animateScrollToItem(sel) } }
+    // OK на строке-параметре выбирает её (editing), ← → меняют значение, OK фиксирует
+    var editing by remember { mutableStateOf(false) }
 
     val okRef = rememberUpdatedState(newValue = { rows.getOrNull(sel)?.onOk?.invoke() })
     val leftRef = rememberUpdatedState(newValue = { rows.getOrNull(sel)?.onLeft?.invoke() })
@@ -288,23 +305,37 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                 val down = ev.type == KeyEventType.KeyDown
                 when (kc) {
                     AK.KEYCODE_DPAD_UP -> {
-                        if (down && sel > 0) sel--
+                        if (down) {
+                            editing = false
+                            if (sel > 0) sel--
+                        }
                         true
                     }
                     AK.KEYCODE_DPAD_DOWN -> {
-                        if (down && sel < rows.lastIndex) sel++
+                        if (down) {
+                            editing = false
+                            if (sel < rows.lastIndex) sel++
+                        }
                         true
                     }
                     AK.KEYCODE_DPAD_LEFT -> {
-                        if (down) leftRef.value()
+                        if (down && editing) leftRef.value()
                         true
                     }
                     AK.KEYCODE_DPAD_RIGHT -> {
-                        if (down) rightRef.value()
+                        if (down && editing) rightRef.value()
                         true
                     }
                     AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
-                        if (down && ev.nativeKeyEvent.repeatCount == 0) okRef.value()
+                        if (down && ev.nativeKeyEvent.repeatCount == 0) {
+                            val r = rows.getOrNull(sel)
+                            val param = r != null && (r.onLeft != null || r.onRight != null)
+                            when {
+                                editing -> editing = false
+                                param -> editing = true
+                                else -> okRef.value()
+                            }
+                        }
                         true
                     }
                     else -> false
@@ -316,7 +347,8 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                 Text("Настройки", color = theme.text, fontSize = 32.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "↑↓ — выбор  ·  ← → — изменить  ·  OK — переключить",
+                    if (editing) "← → — изменить  ·  OK — подтвердить"
+                    else "↑↓ — выбор  ·  OK — выбрать",
                     color = theme.text2.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                 )
@@ -328,7 +360,7 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(rows) { i, row ->
-                    SettingRowView(row, i == sel, theme, accent)
+                    SettingRowView(row, i == sel, theme, accent, editing = i == sel && editing)
                 }
             }
             HintBar("BACK — на главный экран", theme)
@@ -337,7 +369,7 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
 }
 
 @Composable
-private fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, accent: Accent) {
+private fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, accent: Accent, editing: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -371,13 +403,25 @@ private fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, ac
             }
         }
         if (row.value.isNotEmpty()) {
-            Text(
-                row.value,
-                color = if (focused) accent.color else theme.text2,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 16.dp),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (editing) {
+                    Modifier
+                        .padding(start = 16.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.color.copy(alpha = 0.18f))
+                } else Modifier.padding(start = 16.dp),
+            ) {
+                if (editing) Text("◀", color = accent.color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                Text(
+                    row.value,
+                    color = if (focused) accent.color else theme.text2,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(vertical = if (editing) 6.dp else 0.dp),
+                )
+                if (editing) Text("▶", color = accent.color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+            }
         }
     }
 }

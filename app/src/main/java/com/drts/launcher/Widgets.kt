@@ -112,7 +112,7 @@ fun grabRootFocus(fr: FocusRequester) {
 
 /** Формы карточек на главном: ключ prefs → название в настройках. */
 val CARD_SHAPES = listOf(
-    "rounded" to "Как сейчас",
+    "rounded" to "Прямоугольные со скруглением",
     "rect" to "Прямоугольные",
     "trapezoid" to "Трапецией",
     "irregular" to "Неправильные",
@@ -144,18 +144,27 @@ private fun Path.polyRounded(pts: List<Offset>, radius: Float) {
     close()
 }
 
-/** Форма карточки по ключу из настроек. */
-fun cardShape(kind: String): Shape = when (kind) {
+/** Блик стекла на плитке: светлее сверху, почти незаметный снизу. */
+private val GlassSheen = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.22f),
+    0.5f to Color.White.copy(alpha = 0.06f),
+    1f to Color.White.copy(alpha = 0.02f),
+)
+
+/** Форма карточки по ключу из настроек. flip — перевёрнутая трапеция (чередование через одну). */
+fun cardShape(kind: String, flip: Boolean = false): Shape = when (kind) {
     "rect" -> RectangleShape
-    // трапеция: верх уже низа, боковые стороны наклонены
+    // трапеция: верх уже низа, боковые стороны наклонены; flip — перевёрнутая
     "trapezoid" -> GenericShape { s, _ ->
         val w = s.width
         val h = s.height
         val r = minOf(w, h) * 0.06f
-        polyRounded(
-            listOf(Offset(w * 0.10f, 0f), Offset(w * 0.90f, 0f), Offset(w, h), Offset(0f, h)),
-            r,
-        )
+        val pts = if (flip) {
+            listOf(Offset(0f, 0f), Offset(w, 0f), Offset(w * 0.90f, h), Offset(w * 0.10f, h))
+        } else {
+            listOf(Offset(w * 0.10f, 0f), Offset(w * 0.90f, 0f), Offset(w, h), Offset(0f, h))
+        }
+        polyRounded(pts, r)
     }
     // неправильный многоугольник со скошенными углами
     "irregular" -> GenericShape { s, _ ->
@@ -205,6 +214,7 @@ fun AppTile(
     small: Boolean = false,
     badge: String? = null,
     moving: Boolean = false,
+    flip: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val bmp by produceState<ImageBitmap?>(initialValue = AppsRepo.cached(entry.comp), entry.comp) {
@@ -226,14 +236,18 @@ fun AppTile(
         animationSpec = tween(150),
         label = "tileGlow",
     )
-    val shape = remember(Prefs.cardShape) { cardShape(Prefs.cardShape) }
+    val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
+    val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
+    val glass = Prefs.cardGlass
     val bg by animateColorAsState(
-        targetValue = if (focused) theme.panelHi else theme.panel.copy(alpha = 0.6f),
+        targetValue = if (focused) theme.panelHi.copy(alpha = (ca + 0.25f).coerceAtMost(1f))
+                      else theme.panel.copy(alpha = ca),
         animationSpec = tween(150),
         label = "tileBg",
     )
     val bd by animateColorAsState(
-        targetValue = if (focused) accent.color else Color.White.copy(alpha = 0.10f),
+        targetValue = if (focused) accent.color
+                      else Color.White.copy(alpha = if (glass) 0.28f else 0.10f),
         animationSpec = tween(150),
         label = "tileBd",
     )
@@ -253,6 +267,7 @@ fun AppTile(
                 .cardGlow(glow, accent.color, shape)
                 .clip(shape)
                 .background(bg)
+                .then(if (glass) Modifier.background(GlassSheen) else Modifier)
                 .cardOutline(bd, shape, if (focused || moving) (if (moving) 3.dp else 2.dp) else 1.dp),
         ) {
             if (banner != null) {
@@ -328,13 +343,13 @@ fun AppTile(
 /** Плитка-действие (Приложения и т.п.) в том же стиле. */
 @Composable
 fun ActionTile(
-    glyph: String,
     title: String,
     focused: Boolean,
     theme: BgTheme,
     accent: Accent,
     showLabel: Boolean,
     cellW: Dp,
+    flip: Boolean = false,
 ) {
     val scale by animateFloatAsState(
         targetValue = if (focused) 1.08f else 1f,
@@ -346,14 +361,18 @@ fun ActionTile(
         animationSpec = tween(150),
         label = "actGlow",
     )
-    val shape = remember(Prefs.cardShape) { cardShape(Prefs.cardShape) }
+    val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
+    val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
+    val glass = Prefs.cardGlass
     val bg by animateColorAsState(
-        targetValue = if (focused) theme.panelHi else theme.panel.copy(alpha = 0.6f),
+        targetValue = if (focused) theme.panelHi.copy(alpha = (ca + 0.25f).coerceAtMost(1f))
+                      else theme.panel.copy(alpha = ca),
         animationSpec = tween(150),
         label = "actBg",
     )
     val bd by animateColorAsState(
-        targetValue = if (focused) accent.color else Color.White.copy(alpha = 0.10f),
+        targetValue = if (focused) accent.color
+                      else Color.White.copy(alpha = if (glass) 0.28f else 0.10f),
         animationSpec = tween(150),
         label = "actBd",
     )
@@ -373,10 +392,11 @@ fun ActionTile(
                 .cardGlow(glow, accent.color, shape)
                 .clip(shape)
                 .background(bg)
+                .then(if (glass) Modifier.background(GlassSheen) else Modifier)
                 .cardOutline(bd, shape, if (focused) 2.dp else 1.dp),
             contentAlignment = Alignment.Center,
         ) {
-            FolderGlyph(
+            AllAppsGlyph(
                 color = (if (focused) accent.color else theme.text2).copy(alpha = if (focused) 0.55f else 0.35f),
                 modifier = Modifier.fillMaxSize().padding(8.dp),
             )
@@ -430,51 +450,23 @@ fun LoadingDots(color: Color) {
     }
 }
 
-/** Папка с приложениями: бледный контур папки и мини-сетка 2×2, размером на всю карточку. */
+/** Иконка «Все приложения» — lucide layout-grid: 2×2 скруглённых квадрата контуром. */
 @Composable
-private fun FolderGlyph(color: Color, modifier: Modifier = Modifier) {
+private fun AllAppsGlyph(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val side = minOf(this.size.width, this.size.height)
         val ox = (this.size.width - side) / 2f
         val oy = (this.size.height - side) / 2f
-        fun X(f: Float) = ox + side * f
-        fun Y(f: Float) = oy + side * f
-        val sw = side * 0.06f
-        // язычок папки
-        drawRoundRect(
-            color = color.copy(alpha = color.alpha * 0.9f),
-            topLeft = Offset(X(0.06f), Y(0.14f)),
-            size = Size(side * 0.42f, side * 0.22f),
-            cornerRadius = CornerRadius(side * 0.06f, side * 0.06f),
-        )
-        // корпус папки
-        drawRoundRect(
-            color = color.copy(alpha = color.alpha * 0.30f),
-            topLeft = Offset(X(0.06f), Y(0.26f)),
-            size = Size(side * 0.88f, side * 0.60f),
-            cornerRadius = CornerRadius(side * 0.11f, side * 0.11f),
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(X(0.06f), Y(0.26f)),
-            size = Size(side * 0.88f, side * 0.60f),
-            cornerRadius = CornerRadius(side * 0.11f, side * 0.11f),
-            style = Stroke(width = sw),
-        )
-        // 2×2 «приложений» внутри
-        val s = side * 0.17f
-        val cols = listOf(Color(0xFFFF6B6B), Color(0xFF4FC3F7), Color(0xFF81C784), Color(0xFFFFD54F))
-        var i = 0
-        for (r in 0 until 2) for (cc in 0 until 2) {
-            val x = X(0.27f + cc * 0.24f)
-            val y = Y(0.40f + r * 0.22f)
+        val u = side / 24f
+        val sw = Stroke(width = 2f * u, cap = StrokeCap.Round)
+        for ((cx, cy) in listOf(3f to 3f, 14f to 3f, 14f to 14f, 3f to 14f)) {
             drawRoundRect(
-                color = cols[i].copy(alpha = (color.alpha * 1.6f).coerceAtMost(0.85f)),
-                topLeft = Offset(x, y),
-                size = Size(s, s),
-                cornerRadius = CornerRadius(side * 0.04f, side * 0.04f),
+                color = color,
+                topLeft = Offset(ox + cx * u, oy + cy * u),
+                size = Size(7f * u, 7f * u),
+                cornerRadius = CornerRadius(u, u),
+                style = sw,
             )
-            i++
         }
     }
 }

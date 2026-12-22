@@ -90,7 +90,8 @@ fun httpGetBytes(url: String, timeoutMs: Int = 20000, maxBytes: Int = 8 * 1024 *
             val n = i.read(buf)
             if (n <= 0) break
             out.write(buf, 0, n)
-            if (out.size() > maxBytes) break
+            // обрезанный файл не отдаём: битая картинка хуже, чем «не удалось»
+            if (out.size() > maxBytes) return null
         }
         out.toByteArray()
     }
