@@ -16,8 +16,40 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Погода: ipinfo.io (координаты по IP) + open-meteo (текущая погода). Без ключей. */
-data class WeatherInfo(val temp: Int, val code: Int, val city: String, val precip: Int = -1) {
+data class WeatherInfo(
+    val temp: Int,
+    val code: Int,
+    val city: String,
+    val precip: Int = -1,
+    val windSpeed: Float = -1f,
+    val windDir: Int = -1,
+) {
     val label: String get() = wmoLabel(code)
+}
+
+/** Румб направления ветра (8 сторон), как на «Шаре»: 0° — север, откуда дует. */
+fun rumbWord(deg: Int): String {
+    val dirs = arrayOf("С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ")
+    var i = Math.round(deg / 45.0).toInt() % 8
+    if (i < 0) i += 8
+    return dirs[i]
+}
+
+/** Слово по шкале Бофорта (м/с) — как на «Шаре». */
+fun beaufortWord(ms: Float): String = when {
+    ms < 0.3f -> "штиль"
+    ms < 1.6f -> "тихий"
+    ms < 3.4f -> "лёгкий"
+    ms < 5.5f -> "слабый"
+    ms < 8.0f -> "умеренный"
+    ms < 10.8f -> "свежий"
+    ms < 13.9f -> "сильный"
+    ms < 17.2f -> "крепкий"
+    ms < 20.8f -> "очень крепкий"
+    ms < 24.5f -> "шторм"
+    ms < 28.5f -> "сильный шторм"
+    ms < 32.7f -> "жестокий шторм"
+    else -> "ураган"
 }
 
 fun wmoLabel(code: Int): String = when (code) {
@@ -72,21 +104,35 @@ object WeatherRepo {
     fun cached(): WeatherInfo? {
         val ts = Prefs.weatherTs
         if (ts == 0L) return null
-        return WeatherInfo(Prefs.weatherTemp, Prefs.weatherCode, Prefs.weatherCity, Prefs.weatherPrecip)
+        return WeatherInfo(
+            Prefs.weatherTemp, Prefs.weatherCode, Prefs.weatherCity, Prefs.weatherPrecip,
+            Prefs.weatherWindSpeed, Prefs.weatherWindDir,
+        )
     }
 
-    fun stale(now: Long = System.currentTimeMillis()): Boolean = now - Prefs.weatherTs > TTL
+    fun stale(now: Long = System.currentTimeMillis()): Boolean =
+        now - Prefs.weatherTs > TTL || Prefs.weatherWindSpeed < 0f || Prefs.weatherPrecip < 0
 
-    /** Температура на улице из Home Assistant (sensor.outdoor_temperature), °C. */
-    fun haTemp(): Double? {
+    /** Состояние сущности Home Assistant (sensor.*), как строка. null — нет связи / нет сущности. */
+    private fun haState(entity: String): String? {
         val url = BuildConfig.HA_URL.trim().trimEnd('/')
         val tok = BuildConfig.HA_TOKEN.trim()
         if (url.isEmpty() || tok.isEmpty()) return null
         val txt = httpGetText(
-            "$url/api/states/sensor.outdoor_temperature",
+            "$url/api/states/$entity",
             headers = mapOf("Authorization" to "Bearer $tok"),
         ) ?: return null
-        return Regex("\"state\"\\s*:\\s*\"(-?[0-9.]+)\"").find(txt)?.groupValues?.get(1)?.toDoubleOrNull()
+        return Regex("\"state\"\\s*:\\s*\"([^\"]*)\"").find(txt)?.groupValues?.get(1)
+    }
+
+    /** Температура на улице из Home Assistant (sensor.outdoor_temperature), °C. */
+    fun haTemp(): Double? = haState("sensor.outdoor_temperature")?.toDoubleOrNull()
+
+    /** Ветер из Home Assistant (порт Алексино, как на «Шаре»): скорость м/с и азимут °. */
+    fun haWind(): Pair<Float, Int>? {
+        val s = haState("sensor.aleksino_veter")?.toFloatOrNull() ?: return null
+        val d = haState("sensor.aleksino_napravlenie")?.toFloatOrNull()?.let { Math.round(it) } ?: -1
+        return s to d
     }
 
     /** Тянет погоду синхронно (вызывать из Dispatchers.IO). */
@@ -96,6 +142,12 @@ object WeatherRepo {
         var code = -1
         var city = ""
         var precip = -1
+        var windSpeed = -1f
+        var windDir = -1
+        haWind()?.let { (s, d) ->
+            windSpeed = s
+            windDir = d
+        }
         run {
             val ip = httpGetText("https://ipinfo.io/json")
             val loc = ip?.let { Regex("\"loc\"\\s*:\\s*\"([-0-9.]+),([-0-9.]+)\"").find(it) }
@@ -105,7 +157,8 @@ object WeatherRepo {
                 city = ip.let { Regex("\"city\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) } ?: ""
                 val w = httpGetText(
                     "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                        "&current=temperature_2m,weather_code" +
+                        "&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m" +
+                        "&wind_speed_unit=ms" +
                         "&hourly=precipitation_probability&forecast_hours=1&timezone=auto"
                 )
                 val cur = w?.let { Regex("\"current\"\\s*:\\s*\\{([^}]*)\\}").find(it)?.groupValues?.get(1) }
@@ -113,6 +166,15 @@ object WeatherRepo {
                     val t = Regex("\"temperature_2m\"\\s*:\\s*(-?[0-9.]+)").find(cur)?.groupValues?.get(1)?.toDoubleOrNull()
                     code = Regex("\"weather_code\"\\s*:\\s*([0-9]+)").find(cur)?.groupValues?.get(1)?.toIntOrNull() ?: -1
                     if (temp == null && t != null) temp = Math.round(t).toInt()
+                    // ветер: если нет датчиков от HA — берём из open-meteo
+                    if (windSpeed < 0f) {
+                        windSpeed = Regex("\"wind_speed_10m\"\\s*:\\s*(-?[0-9.]+)").find(cur)
+                            ?.groupValues?.get(1)?.toFloatOrNull() ?: -1f
+                    }
+                    if (windDir < 0) {
+                        windDir = Regex("\"wind_direction_10m\"\\s*:\\s*(-?[0-9.]+)").find(cur)
+                            ?.groupValues?.get(1)?.toFloatOrNull()?.let { Math.round(it) } ?: -1
+                    }
                 }
                 precip = w?.let {
                     Regex("\"precipitation_probability\"\\s*:\\s*\\[\\s*([0-9]+)").find(it)?.groupValues?.get(1)?.toIntOrNull()
@@ -120,12 +182,14 @@ object WeatherRepo {
             }
         }
         if (temp == null) return null
-        val info = WeatherInfo(temp, code, city, precip)
+        val info = WeatherInfo(temp, code, city, precip, windSpeed, windDir)
         Prefs.weatherTs = System.currentTimeMillis()
         Prefs.weatherTemp = info.temp
         Prefs.weatherCode = info.code
         Prefs.weatherCity = info.city
         Prefs.weatherPrecip = info.precip
+        Prefs.weatherWindSpeed = info.windSpeed
+        Prefs.weatherWindDir = info.windDir
         return info
     }
 }

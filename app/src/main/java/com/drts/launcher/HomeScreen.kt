@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent as AK
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 sealed interface HItem {
     data class Fav(val e: AppEntry) : HItem
@@ -429,31 +429,31 @@ private fun Header(
 ) {
     val now = rememberTicker()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            OutlineText(
-                formatClock(now, Prefs.clock24),
-                color = theme.text,
-                fontSize = 58.sp,
-                lineHeight = 62.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (Prefs.showDate) {
+        // часы и погода — на одной вертикальной середине
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 OutlineText(
-                    formatDate(now),
-                    color = theme.text2,
-                    fontSize = 18.sp,
+                    formatClock(now, Prefs.clock24),
+                    color = theme.text,
+                    fontSize = 58.sp,
+                    lineHeight = 62.sp,
+                    fontWeight = FontWeight.Medium,
                 )
+                if (Prefs.showDate) {
+                    OutlineText(
+                        formatDate(now),
+                        color = theme.text2,
+                        fontSize = 18.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                NewYearLine(theme = theme)
             }
-            Spacer(Modifier.height(6.dp))
-            NewYearLine(theme = theme)
+            if (weather != null) {
+                Spacer(Modifier.width(18.dp))
+                WeatherChip(weather, theme, accent)
+            }
         }
-        if (weather != null) {
-            Spacer(Modifier.width(18.dp))
-            WeatherChip(weather, theme, accent)
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.width(2.dp).height(44.dp).background(Color.White.copy(alpha = 0.22f)))
-        }
-        Spacer(Modifier.weight(1f))
         NetChip(net = net, focused = netFocused, theme = theme, accent = accent)
         Spacer(Modifier.width(10.dp))
         CleanChip(focused = cleanFocused, theme = theme, accent = accent, busy = cleaning)
@@ -482,6 +482,16 @@ private fun WeatherChip(w: WeatherInfo, theme: BgTheme, accent: Accent) {
             }.joinToString(" · ")
             if (second.isNotEmpty()) {
                 OutlineText(second, color = theme.text2, fontSize = 12.sp, maxLines = 1)
+            }
+            if (w.windSpeed >= 0f) {
+                val dir = if (w.windDir >= 0) " " + rumbWord(w.windDir) else ""
+                val speed = String.format(Locale.US, "%.1f", w.windSpeed)
+                OutlineText(
+                    "ветер$dir $speed м/с · ${beaufortWord(w.windSpeed)}",
+                    color = theme.text2,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                )
             }
         }
     }

@@ -70,6 +70,16 @@ object Prefs {
         get() = sp.getInt("weatherPrecip", -1)
         set(v) { sp.edit().putInt("weatherPrecip", v).apply() }
 
+    /** Скорость ветра, м/с. -1 — нет данных. */
+    var weatherWindSpeed: Float
+        get() = sp.getFloat("weatherWindSpeed", -1f)
+        set(v) { sp.edit().putFloat("weatherWindSpeed", v).apply() }
+
+    /** Направление ветра, градусы (откуда дует). -1 — нет данных. */
+    var weatherWindDir: Int
+        get() = sp.getInt("weatherWindDir", -1)
+        set(v) { sp.edit().putInt("weatherWindDir", v).apply() }
+
     /** Результат последней очистки памяти, МБ (0 — ещё не чистили в этой сессии настроек). */
     var memFreed: Int
         get() = sp.getInt("memFreed", 0)
