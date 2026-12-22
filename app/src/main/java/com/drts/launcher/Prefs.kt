@@ -100,7 +100,7 @@ object Prefs {
 
     /** Прозрачность плиток, %: 0 — насквозь, 100 — плотные. */
     var cardAlpha: Int
-        get() = sp.getInt("cardAlpha", 60)
+        get() = sp.getInt("cardAlpha", 100)
         set(v) { sp.edit().putInt("cardAlpha", v.coerceIn(0, 100)).apply() }
 
     /** Эффект стекла: блик сверху и светлая грань у плиток. */

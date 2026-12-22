@@ -267,14 +267,14 @@ fun AppTile(
                 .cardGlow(glow, accent.color, shape)
                 .clip(shape)
                 .background(bg)
-                .then(if (glass) Modifier.background(GlassSheen) else Modifier)
                 .cardOutline(bd, shape, if (focused || moving) (if (moving) 3.dp else 2.dp) else 1.dp),
         ) {
             if (banner != null) {
                 Image(
                     bitmap = banner!!,
                     contentDescription = entry.label,
-                    modifier = Modifier.fillMaxSize(),
+                    // прозрачность карточки действует и на баннер: иначе он закрывает фон
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ca },
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -283,7 +283,10 @@ fun AppTile(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(theme.panelHi.copy(alpha = 0.95f), theme.panel.copy(alpha = 0.75f))
+                                listOf(
+                                    theme.panelHi.copy(alpha = 0.95f * ca),
+                                    theme.panel.copy(alpha = 0.75f * ca),
+                                )
                             )
                         ),
                     contentAlignment = Alignment.Center,
@@ -323,6 +326,8 @@ fun AppTile(
                     modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                 )
             }
+            // блик стекла — поверх баннера и иконки
+            if (glass) Box(Modifier.matchParentSize().background(GlassSheen))
         }
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
@@ -392,7 +397,6 @@ fun ActionTile(
                 .cardGlow(glow, accent.color, shape)
                 .clip(shape)
                 .background(bg)
-                .then(if (glass) Modifier.background(GlassSheen) else Modifier)
                 .cardOutline(bd, shape, if (focused) 2.dp else 1.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -400,6 +404,7 @@ fun ActionTile(
                 color = (if (focused) accent.color else theme.text2).copy(alpha = if (focused) 0.55f else 0.35f),
                 modifier = Modifier.fillMaxSize().padding(8.dp),
             )
+            if (glass) Box(Modifier.matchParentSize().background(GlassSheen))
         }
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
