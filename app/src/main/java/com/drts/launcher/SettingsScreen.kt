@@ -147,6 +147,7 @@ private fun buildSettings(
             )
         },
         bool("Эффект стекла", "Блик сверху и светлая грань у плиток", { Prefs.cardGlass }, { Prefs.cardGlass = it }),
+        bool("Стекло с размытием", "Размытые обои под плиткой, как в iOS", { Prefs.glassBlur }, { Prefs.glassBlur = it }),
         run {
             val (free, total) = memStats(ctx)
             SettingRow(

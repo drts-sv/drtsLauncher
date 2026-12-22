@@ -108,6 +108,11 @@ object Prefs {
         get() = sp.getBoolean("cardGlass", false)
         set(v) { sp.edit().putBoolean("cardGlass", v).apply() }
 
+    /** Настоящее стекло: под плиткой рисуется размытый кусок обоев (как в iOS). */
+    var glassBlur: Boolean
+        get() = sp.getBoolean("glassBlur", false)
+        set(v) { sp.edit().putBoolean("glassBlur", v).apply() }
+
     fun favorites(): List<String> = readList("favorites")
     fun favorites(list: List<String>) = writeList("favorites", list)
 

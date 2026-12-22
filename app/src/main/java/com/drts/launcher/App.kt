@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -85,7 +87,17 @@ private fun loadWallpaper(path: String): ImageBitmap? {
 @Composable
 private fun Background(theme: BgTheme, accent: Accent, wallpaperUri: String) {
     val wp = loadWallpaper(wallpaperUri)
-    Box(Modifier.fillMaxSize()) {
+    LaunchedEffect(wallpaperUri, wp) {
+        if (wp != null) WpBlur.prepare(wallpaperUri, wp) else WpBlur.clear()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned {
+                WpBlur.areaW = it.size.width
+                WpBlur.areaH = it.size.height
+            }
+    ) {
         if (wp != null) {
             Image(
                 bitmap = wp,

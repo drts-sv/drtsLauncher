@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -239,15 +242,18 @@ fun AppTile(
     val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
     val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
     val glass = Prefs.cardGlass
+    val blurBg = Prefs.glassBlur
+    var tilePos by remember { mutableStateOf(Offset.Zero) }
     val bg by animateColorAsState(
-        targetValue = if (focused) theme.panelHi.copy(alpha = (ca + 0.25f).coerceAtMost(1f))
+        targetValue = if (blurBg) Color.Transparent
+                      else if (focused) theme.panelHi.copy(alpha = (ca + 0.25f).coerceAtMost(1f))
                       else theme.panel.copy(alpha = ca),
         animationSpec = tween(150),
         label = "tileBg",
     )
     val bd by animateColorAsState(
         targetValue = if (focused) accent.color
-                      else Color.White.copy(alpha = if (glass) 0.28f else 0.10f),
+                      else Color.White.copy(alpha = if (glass || blurBg) 0.28f else 0.10f),
         animationSpec = tween(150),
         label = "tileBd",
     )
@@ -264,11 +270,20 @@ fun AppTile(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 10f)
+                .onGloballyPositioned { tilePos = it.positionInRoot() }
                 .cardGlow(glow, accent.color, shape)
                 .clip(shape)
                 .background(bg)
                 .cardOutline(bd, shape, if (focused || moving) (if (moving) 3.dp else 2.dp) else 1.dp),
         ) {
+            if (blurBg) {
+                Canvas(Modifier.matchParentSize()) {
+                    val img = WpBlur.image
+                    if (img != null) {
+                        drawTileGlass(img, tilePos.x, tilePos.y, WpBlur.areaW.toFloat(), WpBlur.areaH.toFloat(), ca)
+                    }
+                }
+            }
             if (banner != null) {
                 Image(
                     bitmap = banner!!,
@@ -369,15 +384,18 @@ fun ActionTile(
     val shape = remember(Prefs.cardShape, flip) { cardShape(Prefs.cardShape, flip) }
     val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
     val glass = Prefs.cardGlass
+    val blurBg = Prefs.glassBlur
+    var tilePos by remember { mutableStateOf(Offset.Zero) }
     val bg by animateColorAsState(
-        targetValue = if (focused) theme.panelHi.copy(alpha = (ca + 0.25f).coerceAtMost(1f))
+        targetValue = if (blurBg) Color.Transparent
+                      else if (focused) theme.panelHi.copy(alpha = (ca + 0.25f).coerceAtMost(1f))
                       else theme.panel.copy(alpha = ca),
         animationSpec = tween(150),
         label = "actBg",
     )
     val bd by animateColorAsState(
         targetValue = if (focused) accent.color
-                      else Color.White.copy(alpha = if (glass) 0.28f else 0.10f),
+                      else Color.White.copy(alpha = if (glass || blurBg) 0.28f else 0.10f),
         animationSpec = tween(150),
         label = "actBd",
     )
@@ -394,12 +412,21 @@ fun ActionTile(
             Modifier
                 .width(cellW)
                 .height(cellW * 10f / 16f)
+                .onGloballyPositioned { tilePos = it.positionInRoot() }
                 .cardGlow(glow, accent.color, shape)
                 .clip(shape)
                 .background(bg)
                 .cardOutline(bd, shape, if (focused) 2.dp else 1.dp),
             contentAlignment = Alignment.Center,
         ) {
+            if (blurBg) {
+                Canvas(Modifier.matchParentSize()) {
+                    val img = WpBlur.image
+                    if (img != null) {
+                        drawTileGlass(img, tilePos.x, tilePos.y, WpBlur.areaW.toFloat(), WpBlur.areaH.toFloat(), ca)
+                    }
+                }
+            }
             AllAppsGlyph(
                 color = (if (focused) accent.color else theme.text2).copy(alpha = if (focused) 0.55f else 0.35f),
                 modifier = Modifier.fillMaxSize().padding(8.dp),
