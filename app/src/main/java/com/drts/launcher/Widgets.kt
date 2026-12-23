@@ -356,19 +356,19 @@ fun AppTile(
                 )
             }
             if (moving) {
-                // режим сортировки: затемняем карточку и крупно показываем стрелки по центру
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)))
+                // режим сортировки: лёгкое затемнение и «воздушная» плашка со стрелками по центру
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.16f)))
                 Box(
                     Modifier
                         .align(Alignment.Center)
-                        .background(accent.color.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .background(accent.color.copy(alpha = 0.36f), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "◀ ▲ ▼ ▶",
-                        color = Color.White,
-                        fontSize = 26.sp,
+                        "◀ ▶",
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
