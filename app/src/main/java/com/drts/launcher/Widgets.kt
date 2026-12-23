@@ -52,21 +52,17 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -212,23 +208,6 @@ private fun Modifier.cardBg(color: Color, shape: Shape): Modifier = drawBehind {
     if (outline is Outline.Generic) drawPath(outline.path, color) else drawOutline(outline, color)
 }
 
-/**
- * Маска содержимого по форме с антиалиасингом: контент рисуется в слое и вырезается
- * DstIn-путём (clipPath режет аппаратно без сглаживания — на наклонных гранях «лесенка»).
- * Прямоугольные формы идут без слоя — у них грани ровные.
- */
-private fun Modifier.clipAA(shape: Shape): Modifier = drawWithContent {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    if (outline !is Outline.Generic) {
-        drawContent()
-        return@drawWithContent
-    }
-    drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
-    drawContent()
-    drawPath(outline.path, Color.Black, style = Fill, blendMode = BlendMode.DstIn)
-    drawContext.canvas.restore()
-}
-
 /** Мягкое сияние вокруг выделенной карточки: несколько контуров формы с затуханием. */
 private fun Modifier.cardGlow(alpha: () -> Float, color: Color, shape: Shape): Modifier = drawBehind {
     val a0 = alpha()
@@ -318,7 +297,7 @@ fun AppTile(
                 .cardGlow({ glow * pulse.value }, accent.color, shape)
                 .cardBg(bg, shape)
                 .cardOutline(bd, shape, if (focused || moving) (if (moving) 3.dp else 2.dp) else 1.dp)
-                .clipAA(shape),
+                .clip(shape),
         ) {
             if (blurBg) {
                 Canvas(Modifier.matchParentSize()) {
@@ -469,7 +448,7 @@ fun ActionTile(
                 .cardGlow({ glow * pulse.value }, accent.color, shape)
                 .cardBg(bg, shape)
                 .cardOutline(bd, shape, if (focused) 2.dp else 1.dp)
-                .clipAA(shape),
+                .clip(shape),
             contentAlignment = Alignment.Center,
         ) {
             if (blurBg) {
