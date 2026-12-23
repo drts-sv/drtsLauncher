@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Чтение публичных хранилищ: выбор обоев (на Android 13+ не нужно — используется свой копирайт в filesDir). -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Бэкап настроек в публичную папку Download/drtsLauncher (переживает переустановку); на Android 9 нужна запись. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Погода в шапке и галерея обоев. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Очистка памяти: закрыть фоновые приложения. -->

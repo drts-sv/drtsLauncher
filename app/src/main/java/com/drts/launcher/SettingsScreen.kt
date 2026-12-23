@@ -1,6 +1,11 @@
 package com.drts.launcher
 
 import android.view.KeyEvent as AK
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -217,14 +222,14 @@ private fun buildSettings(
         SettingRow("Сбросить избранное", "Открепить все приложения", "", onOk = { Prefs.favorites(emptyList()); bump() }, icon = "favReset"),
         SettingRow(
             "Сохранить бэкап настроек",
-            "Все настройки и избранное → backupДДММГГ.json в папке приложения",
+            "Все настройки и избранное → Download/drtsLauncher/backupДДММГГ.json (переживает переустановку)",
             backupMsg.ifEmpty { "Сохранить" },
             onOk = onBackup,
             icon = "backup",
         ),
         SettingRow(
             "Восстановить из бэкапа",
-            "Последний backup*.json из папки приложения, лончер перезапустится",
+            "Последний backup*.json из Download/drtsLauncher, лончер перезапустится",
             restoreMsg.ifEmpty { "Восстановить" },
             onOk = onRestore,
             icon = "restore",
@@ -276,6 +281,25 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     var restoreNote by remember { mutableStateOf("") }
     var busyBackup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // Сохранение бэкапа: без разрешения на запись (Android 9) сначала спрашиваем его.
+    val doBackup: () -> Unit = {
+        if (!busyBackup) {
+            busyBackup = true
+            backupNote = "Сохраняю…"
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { Backup.export(ctx) }
+                backupNote = r.fold(
+                    { "сохранено: ${it.substringAfterLast('/')}" },
+                    { "ошибка: ${it.message}" },
+                )
+                busyBackup = false
+            }
+        }
+    }
+    val askWritePerm = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ -> doBackup() }
 
     val rows = remember(rev, updateNote, checking, downloading, progress, backupNote, restoreNote, haScan) {
         buildSettings(
@@ -349,18 +373,13 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
             backupMsg = backupNote,
             restoreMsg = restoreNote,
             onBackup = {
-                if (!busyBackup) {
-                    busyBackup = true
-                    backupNote = "Сохраняю…"
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) { Backup.export(ctx) }
-                        backupNote = r.fold(
-                            { "сохранено: ${it.substringAfterLast('/')}" },
-                            { "ошибка: ${it.message}" },
-                        )
-                        busyBackup = false
-                    }
-                }
+                val granted = Build.VERSION.SDK_INT > 28 ||
+                    ctx.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    backupNote = "Нужно разрешение на запись в память…"
+                    runCatching { askWritePerm.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+                        .onFailure { doBackup() }
+                } else doBackup()
             },
             onRestore = {
                 val f = Backup.latest(ctx)

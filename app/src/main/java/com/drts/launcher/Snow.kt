@@ -76,6 +76,12 @@ fun SnowOverlay(modifier: Modifier = Modifier) {
         val dt = if (prev == 0L) 0f else ((t - prev) / 1_000_000_000f).coerceIn(0f, 0.05f)
         val seconds = t / 1_000_000_000f
         val rects = SnowField.list()
+        // ветер из погоды (м/с, азимут «откуда дует», 0° — север): сносит снежинки пропорционально
+        val windMs = Prefs.weatherWindSpeed.coerceAtLeast(0f)
+        val windPx = windMs * h * 0.045f
+        val wdir = Math.toRadians(Prefs.weatherWindDir.toDouble().coerceAtLeast(0.0)).toFloat()
+        val wx = -sin(wdir) * windPx
+        val wy = cos(wdir) * windPx
 
         if (prev == 0L) {
             for (f in flakes) spawn(f, w, h, Random.nextFloat() * h)
@@ -85,8 +91,8 @@ fun SnowOverlay(modifier: Modifier = Modifier) {
             if (!f.inited) { spawn(f, w, h, 0f); f.inited = true }
             if (dt > 0f) {
                 if (f.hold == 0L) {
-                    f.y += f.vy * dt
-                    f.x += (f.vx + sin(seconds * 1.3f + f.phase) * w * 0.022f) * dt
+                    f.y += (f.vy + wy).coerceAtLeast(f.vy * 0.4f) * dt
+                    f.x += (f.vx + wx + sin(seconds * 1.3f + f.phase) * w * 0.022f) * dt
                     // плитка под снежинкой — задержалась
                     for (rc in rects) {
                         if (f.x >= rc.left && f.x <= rc.right && f.y >= rc.top && f.y <= rc.bottom) {
@@ -94,7 +100,7 @@ fun SnowOverlay(modifier: Modifier = Modifier) {
                             break
                         }
                     }
-                    if (f.y > h + f.r * 2f) spawn(f, w, h, -f.r * 3f)
+                    if (f.y > h + f.r * 2f || f.x < -40f || f.x > w + 40f) spawn(f, w, h, -f.r * 3f)
                 } else if (now > f.hold) {
                     spawn(f, w, h, -f.r * 3f)
                 }

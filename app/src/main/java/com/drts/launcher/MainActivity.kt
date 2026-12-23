@@ -40,6 +40,12 @@ class MainActivity : ComponentActivity() {
         Events.resume++
     }
 
+    /** Уходя с лончера — автосохранение настроек в публичную папку (переживает переустановку). */
+    override fun onStop() {
+        super.onStop()
+        Thread { runCatching { Backup.auto(applicationContext) } }.start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
