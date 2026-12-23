@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        ensureHome()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val f = IntentFilter().apply {
@@ -33,6 +36,21 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, pkgReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         setContent { LauncherRoot() }
+    }
+
+    /**
+     * После обновления пакета система может снять выбор «Дом» и показать другой лончер.
+     * Если мы не домашнее приложение — показываем системный выбор «Дом» (не чаще раза в 6 ч).
+     */
+    private fun ensureHome() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val ri = runCatching { packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY) }.getOrNull()
+        if (ri?.activityInfo?.packageName == packageName) return
+        val now = SystemClock.uptimeMillis()
+        val last = Prefs.homeAskAt
+        if (last != 0L && now >= last && now - last < 6 * 3600_000L) return
+        Prefs.homeAskAt = now
+        runCatching { startActivity(Intent(home).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     override fun onResume() {

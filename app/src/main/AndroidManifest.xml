@@ -62,13 +62,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
-            <!-- Обычный запуск из списка приложений / Leanback -->
+        </activity>
+
+        <!-- Отдельная запись для списка приложений / Leanback: не смешиваем с HOME-активити,
+             иначе сторонние лаунчеры (Emotn) и системный список могут прятать иконку. -->
+        <activity-alias
+            android:name=".LauncherEntry"
+            android:targetActivity=".MainActivity"
+            android:banner="@drawable/banner"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- Раздача скачанного APK обновления системному установщику. -->
         <provider

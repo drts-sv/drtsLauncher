@@ -111,6 +111,11 @@ object Prefs {
         ).coerceIn(0, 2)
         set(v) { sp.edit().putInt("glassMode", v.coerceIn(0, 2)).apply() }
 
+    /** Когда последний раз предлагали выбрать лончер приложением «Дом» (uptimeMillis). */
+    var homeAskAt: Long
+        get() = sp.getLong("homeAskAt", 0L)
+        set(v) { sp.edit().putLong("homeAskAt", v).apply() }
+
     /** Снежинки на главном экране (падают, задерживаются на плитках). */
     var snow: Boolean
         get() = sp.getBoolean("snow", true)

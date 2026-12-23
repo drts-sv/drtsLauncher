@@ -78,7 +78,7 @@ fun SnowOverlay(modifier: Modifier = Modifier) {
         val rects = SnowField.list()
         // ветер из погоды (м/с, азимут «откуда дует», 0° — север): сносит снежинки пропорционально
         val windMs = Prefs.weatherWindSpeed.coerceAtLeast(0f)
-        val windPx = windMs * h * 0.045f
+        val windPx = windMs * h * 0.012f
         val wdir = Math.toRadians(Prefs.weatherWindDir.toDouble().coerceAtLeast(0.0)).toFloat()
         val wx = -sin(wdir) * windPx
         val wy = cos(wdir) * windPx
