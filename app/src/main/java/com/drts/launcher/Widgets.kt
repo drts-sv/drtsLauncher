@@ -193,7 +193,7 @@ fun cardShape(kind: String, flip: Boolean = false): Shape = when (kind) {
 }
 
 /** Обводка карточки поверх содержимого, с антиалиасингом (border по контуру даёт «лесенку»). */
-private fun Modifier.cardOutline(color: Color, shape: Shape, width: Dp): Modifier = drawWithContent {
+internal fun Modifier.cardOutline(color: Color, shape: Shape, width: Dp): Modifier = drawWithContent {
     drawContent()
     val outline = shape.createOutline(size, layoutDirection, this)
     drawOutline(
@@ -203,13 +203,13 @@ private fun Modifier.cardOutline(color: Color, shape: Shape, width: Dp): Modifie
 }
 
 /** Заливка формы карточки с антиалиасингом (clip+background режет наклонные грани «лесенкой»). */
-private fun Modifier.cardBg(color: Color, shape: Shape): Modifier = drawBehind {
+internal fun Modifier.cardBg(color: Color, shape: Shape): Modifier = drawBehind {
     val outline = shape.createOutline(size, layoutDirection, this)
     if (outline is Outline.Generic) drawPath(outline.path, color) else drawOutline(outline, color)
 }
 
 /** Мягкое сияние вокруг выделенной карточки: несколько контуров формы с затуханием. */
-private fun Modifier.cardGlow(alpha: () -> Float, color: Color, shape: Shape): Modifier = drawBehind {
+internal fun Modifier.cardGlow(alpha: () -> Float, color: Color, shape: Shape): Modifier = drawBehind {
     val a0 = alpha()
     if (a0 <= 0.01f) return@drawBehind
     val outline = shape.createOutline(size, layoutDirection, this)

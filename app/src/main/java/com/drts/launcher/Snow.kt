@@ -90,7 +90,7 @@ fun SnowOverlay(modifier: Modifier = Modifier) {
                     // плитка под снежинкой — задержалась
                     for (rc in rects) {
                         if (f.x >= rc.left && f.x <= rc.right && f.y >= rc.top && f.y <= rc.bottom) {
-                            f.hold = now + 1400L + Random.nextLong(3800L)
+                            f.hold = now + 5000L + Random.nextLong(7000L)
                             break
                         }
                     }

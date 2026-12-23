@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent as AK
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -435,6 +438,9 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                     }
                 }
             }
+            if (haNotify && notes.isNotEmpty()) {
+                HaNotes(notes, theme, accent, Modifier.fillMaxWidth().padding(top = 10.dp))
+            }
             HintBar(
                 when {
                     moving -> "▲ ◀ — раньше  ·  ▼ ▶ — позже  ·  OK — готово"
@@ -445,59 +451,61 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                 theme,
             )
         }
-        if (haNotify && notes.isNotEmpty()) {
-            HaNotes(
-                notes,
-                theme,
-                accent,
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 38.dp, start = 80.dp, end = 80.dp),
-            )
-        }
         SnowOverlay()
         }
     }
 }
 
-/** Плашки уведомлений Home Assistant поверх сетки. */
+/** Плашки уведомлений Home Assistant — в потоке под сеткой, в стиле карточек из настроек. */
 @Composable
 private fun HaNotes(notes: List<HaNote>, theme: BgTheme, accent: Accent, modifier: Modifier = Modifier) {
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        notes.take(2).forEach { n -> HaNoteCard(n, theme, accent) }
+    }
+}
+
+@Composable
+private fun HaNoteCard(n: HaNote, theme: BgTheme, accent: Accent, modifier: Modifier = Modifier) {
+    val shape = remember(Prefs.cardShape) { cardShape(Prefs.cardShape) }
+    val ca = Prefs.cardAlpha.coerceIn(0, 100) / 100f
+    val glass = Prefs.glassMode >= 1
+    val useBlur = Prefs.glassMode >= 2 && WpBlur.image != null
+    val bg = if (useBlur) Color.Transparent else theme.panel.copy(alpha = ca)
+    val bd = if (glass || useBlur) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.10f)
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { pos = it.positionInRoot() }
+            .cardBg(bg, shape)
+            .cardOutline(bd, shape, 1.dp)
+            .clip(shape),
     ) {
-        notes.take(2).forEach { n ->
-            Column(
-                Modifier
-                    .padding(top = 6.dp)
-                    .widthIn(max = 620.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(theme.panelHi.copy(alpha = 0.94f))
-                    .border(1.dp, accent.color.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                if (n.title.isNotEmpty()) {
-                    Text(
-                        n.title,
-                        color = accent.color,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (n.message.isNotEmpty()) {
-                    Text(
-                        n.message,
-                        color = theme.text,
-                        fontSize = 14.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        if (useBlur) {
+            Canvas(Modifier.matchParentSize()) {
+                val img = WpBlur.image ?: return@Canvas
+                drawTileGlass(img, pos.x, pos.y, WpBlur.areaW.toFloat(), WpBlur.areaH.toFloat(), ca)
+            }
+        }
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+            if (n.title.isNotEmpty()) {
+                Text(
+                    n.title,
+                    color = accent.color,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (n.message.isNotEmpty()) {
+                Text(
+                    n.message,
+                    color = theme.text,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
