@@ -356,13 +356,23 @@ fun AppTile(
                 )
             }
             if (moving) {
-                Text(
-                    "↔ перемещение",
-                    color = accent.color,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
-                )
+                // режим сортировки: затемняем карточку и крупно показываем стрелки по центру
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)))
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .background(accent.color.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "◀ ▲ ▼ ▶",
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
             }
             // блик стекла — поверх баннера и иконки
             if (glass) Box(Modifier.matchParentSize().background(GlassSheen))

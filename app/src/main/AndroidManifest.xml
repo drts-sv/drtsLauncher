@@ -90,5 +90,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-    </application>
+            <!-- После обновления пакета система сбрасывает выбор «Дом» — просим выбрать снова. -->
+        <receiver
+            android:name=".PkgReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+</application>
 </manifest>
