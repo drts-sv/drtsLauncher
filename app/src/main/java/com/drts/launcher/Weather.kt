@@ -116,7 +116,8 @@ object WeatherRepo {
 
     /** Состояние сущности Home Assistant (sensor.*), как строка. null — нет связи / нет сущности. */
     private fun haState(entity: String): String? {
-        val url = BuildConfig.HA_URL.trim().trimEnd('/')
+        if (!Prefs.haEnabled) return null
+        val url = haBaseUrl()
         val tok = BuildConfig.HA_TOKEN.trim()
         if (url.isEmpty() || tok.isEmpty()) return null
         val txt = httpGetText(

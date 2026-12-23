@@ -110,7 +110,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
     }
 
     // Уведомления Home Assistant (persistent_notification): при возврате и раз в 45 с
-    val haNotify = Prefs.haNotify
+    val haNotify = Prefs.haEnabled && Prefs.haNotify
     var notes by remember { mutableStateOf<List<HaNote>>(emptyList()) }
     LaunchedEffect(haNotify, Events.resume) {
         if (!haNotify) {

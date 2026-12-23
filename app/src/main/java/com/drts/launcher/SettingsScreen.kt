@@ -74,6 +74,8 @@ private fun buildSettings(
     checking: Boolean,
     downloading: Boolean,
     progress: Int,
+    haUrlText: String,
+    onFindHa: () -> Unit,
     onCheckUpdate: () -> Unit,
     bump: () -> Unit,
     pickWallpaper: () -> Unit,
@@ -163,6 +165,13 @@ private fun buildSettings(
                 onRight = { stepG(1) },
             )
         },
+        bool("Home Assistant", "Погода и уведомления из HA · по умолчанию выкл", { Prefs.haEnabled }, { Prefs.haEnabled = it }),
+        SettingRow(
+            "Сервер Home Assistant",
+            "Поиск в локальной сети (mDNS) — нажмите ОК, чтобы найти",
+            haUrlText,
+            onOk = onFindHa,
+        ),
         bool("Уведомления из Home Assistant", "persistent_notification на главном экране", { Prefs.haNotify }, { Prefs.haNotify = it }),
         run {
             val (free, total) = memStats(ctx)
@@ -246,12 +255,13 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     var downloading by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
     var updateInfo by remember { mutableStateOf<Updates.Info?>(null) }
+    var haScan by remember { mutableStateOf("") }
     var backupNote by remember { mutableStateOf("") }
     var restoreNote by remember { mutableStateOf("") }
     var busyBackup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val rows = remember(rev, updateNote, checking, downloading, progress, backupNote, restoreNote) {
+    val rows = remember(rev, updateNote, checking, downloading, progress, backupNote, restoreNote, haScan) {
         buildSettings(
             ctx,
             versionLabel,
@@ -259,28 +269,47 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
             checking,
             downloading,
             progress,
+            haUrlText = when {
+                haScan.isNotEmpty() -> haScan
+                Prefs.haUrl.isNotEmpty() -> Prefs.haUrl
+                BuildConfig.HA_URL.isNotBlank() -> BuildConfig.HA_URL.trim()
+                else -> "не выбран"
+            },
+            onFindHa = {
+                haScan = "Ищу Home Assistant в сети…"
+                HaDiscovery.find(ctx) { url ->
+                    if (url != null) {
+                        Prefs.haUrl = url
+                        haScan = "Найден: $url"
+                        Events.settings++
+                    } else {
+                        haScan = "Сервер не найден — включён адрес из сборки"
+                    }
+                }
+            },
             onCheckUpdate = {
                 if (!checking && !downloading) {
                     val inf = updateInfo
                     if (inf != null) {
-                        // обновление найдено — скачиваем и отдаём установщику
-                        if (!Updates.canInstall(ctx)) {
-                            updateNote = "Разрешите установку неизвестных приложений и нажмите ОК"
-                            Updates.openInstallPermission(ctx)
-                        } else {
-                            downloading = true
-                            progress = 0
-                            updateNote = ""
-                            scope.launch {
-                                val f = withContext(Dispatchers.IO) {
-                                    Updates.download(ctx, inf) { p -> progress = p }
-                                }
-                                downloading = false
-                                if (f == null) {
-                                    updateNote = "Не удалось скачать обновление"
+                        // обновление найдено — скачиваем и отдаём системному установщику
+                        downloading = true
+                        progress = 0
+                        updateNote = ""
+                        scope.launch {
+                            val f = withContext(Dispatchers.IO) {
+                                Updates.download(ctx, inf) { p -> progress = p }
+                            }
+                            downloading = false
+                            if (f == null) {
+                                updateNote = "Не удалось скачать обновление"
+                            } else {
+                                // установщик сам покажет экран разрешения, если «неизвестные источники» выключены
+                                val ok = Updates.install(ctx, f)
+                                if (!ok) {
+                                    updateNote = "Разрешите установку приложений и нажмите ОК"
+                                    Updates.openInstallPermission(ctx)
                                 } else {
-                                    val ok = Updates.install(ctx, f)
-                                    updateNote = if (ok) "Открыт установщик ${inf.tag}" else "Не удалось запустить установщик"
+                                    updateNote = "Установщик ${inf.tag} открыт — подтвердите установку"
                                 }
                             }
                         }

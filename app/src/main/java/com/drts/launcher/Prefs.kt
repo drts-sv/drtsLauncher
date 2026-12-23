@@ -113,8 +113,18 @@ object Prefs {
 
     /** Показывать уведомления из Home Assistant (persistent_notification) на главном экране. */
     var haNotify: Boolean
-        get() = sp.getBoolean("haNotify", true)
+        get() = sp.getBoolean("haNotify", false)
         set(v) { sp.edit().putBoolean("haNotify", v).apply() }
+
+    /** Home Assistant: все HA-функции (погода, уведомления). По умолчанию выключены. */
+    var haEnabled: Boolean
+        get() = sp.getBoolean("haEnabled", false)
+        set(v) { sp.edit().putBoolean("haEnabled", v).apply() }
+
+    /** Найденный сервер HA, например http://192.168.1.100:8123; пусто — берётся из сборки. */
+    var haUrl: String
+        get() = sp.getString("haUrl", "") ?: ""
+        set(v) { sp.edit().putString("haUrl", v).apply() }
 
     fun favorites(): List<String> = readList("favorites")
     fun favorites(list: List<String>) = writeList("favorites", list)

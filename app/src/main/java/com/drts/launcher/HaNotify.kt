@@ -21,7 +21,8 @@ object HaNotify {
 
     /** null — нет связи с HA; пустой список — уведомлений нет. */
     fun fetch(): List<HaNote>? {
-        val url = BuildConfig.HA_URL.trim().trimEnd('/')
+        if (!Prefs.haEnabled) return null
+        val url = haBaseUrl()
         val tok = BuildConfig.HA_TOKEN.trim()
         if (url.isEmpty() || tok.isEmpty()) return null
         val body = httpPostJson(
@@ -44,6 +45,12 @@ object HaNotify {
             null
         }
     }
+}
+
+/** Адрес сервера Home Assistant: найденный в настройках или зашитый при сборке. */
+fun haBaseUrl(): String {
+    val found = Prefs.haUrl.trim().trimEnd('/')
+    return if (found.isNotEmpty()) found else BuildConfig.HA_URL.trim().trimEnd('/')
 }
 
 fun httpPostJson(

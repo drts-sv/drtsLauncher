@@ -41,38 +41,45 @@ object Updates {
         httpGetText(API, 9000, mapOf("Accept" to "application/vnd.github+json"))
 
     /** Скачать APK обновления в filesDir/update.apk. onProgress — проценты 0..100. */
-    fun download(ctx: Context, info: Info, onProgress: (Int) -> Unit): File? = try {
-        val c = URL(info.apkUrl).openConnection() as HttpURLConnection
-        c.connectTimeout = 15000
-        c.readTimeout = 30000
-        c.setRequestProperty("User-Agent", "drtsLauncher/1.0")
-        val total = c.contentLength.toLong()
-        val dst = File(ctx.filesDir, "update.apk")
-        val tmp = File(ctx.filesDir, "update.apk.part")
-        c.inputStream.use { i ->
-            tmp.outputStream().use { o ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                var last = -1
-                while (true) {
-                    val n = i.read(buf)
-                    if (n <= 0) break
-                    o.write(buf, 0, n)
-                    done += n
-                    if (total > 0) {
-                        val pct = (done * 100 / total).toInt().coerceIn(0, 100)
-                        if (pct != last) {
-                            last = pct
-                            onProgress(pct)
+    fun download(ctx: Context, info: Info, onProgress: (Int) -> Unit): File? {
+        try {
+            val c = URL(info.apkUrl).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.setRequestProperty("User-Agent", "drtsLauncher/1.0")
+            val total = c.contentLength.toLong()
+            val dst = File(ctx.filesDir, "update.apk")
+            val tmp = File(ctx.filesDir, "update.apk.part")
+            c.inputStream.use { i ->
+                tmp.outputStream().use { o ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var last = -1
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n <= 0) break
+                        o.write(buf, 0, n)
+                        done += n
+                        if (total > 0) {
+                            val pct = (done * 100 / total).toInt().coerceIn(0, 100)
+                            if (pct != last) {
+                                last = pct
+                                onProgress(pct)
+                            }
                         }
                     }
                 }
             }
+            if (dst.exists()) dst.delete()
+            if (!tmp.renameTo(dst)) return null
+            // страховка: вместо APK мог прийти HTML/обрывок
+            if (dst.length() < 1_000_000L) return null
+            val head = dst.inputStream().use { s -> ByteArray(2).also { s.read(it) } }
+            if (head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) return null
+            return dst
+        } catch (_: Exception) {
+            return null
         }
-        if (dst.exists()) dst.delete()
-        if (tmp.renameTo(dst)) dst else null
-    } catch (_: Exception) {
-        null
     }
 
     /** Разрешена ли установка APK из этого приложения (Android 8+: «неизвестные источники»). */
