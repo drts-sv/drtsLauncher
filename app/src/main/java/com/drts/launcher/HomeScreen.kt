@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -411,7 +414,13 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         row.forEachIndexed { ci, item ->
                             key(itemKey(item)) {
-                                Box(Modifier.width(cellW)) {
+                                val snowKey = remember(item) { itemKey(item).hashCode() }
+                                DisposableEffect(snowKey) { onDispose { SnowField.drop(snowKey) } }
+                                Box(
+                                    Modifier
+                                        .width(cellW)
+                                        .onGloballyPositioned { c -> SnowField.put(snowKey, c.boundsInRoot()) },
+                                ) {
                                     val f = (selRow == ri + 1 && ci == c)
                                     // трапеции развёрнуты вершинами через одну карточку
                                     val flip = (ri + ci) % 2 == 1
@@ -446,6 +455,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                     .padding(bottom = 38.dp, start = 80.dp, end = 80.dp),
             )
         }
+        SnowOverlay()
         }
     }
 }

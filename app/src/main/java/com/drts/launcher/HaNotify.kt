@@ -5,41 +5,39 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Уведомление Home Assistant (persistent_notification). */
-data class HaNote(val id: String, val title: String, val message: String)
+data class HaNote(val id: String, val title: String, val message: String, val createdAt: String = "")
 
 /**
- * Уведомления из Home Assistant через /api/template: ответ крошечный (в отличие от /api/states).
- * Создаются в HA сервисом persistent_notification.create (title/message).
+ * Уведомления из Home Assistant (persistent_notification).
+ * Читаем через WebSocket API (persistent_notification/get): с HA 2023.6 постоянные
+ * уведомления не попадают в state machine, поэтому /api/states их не видит.
  */
 object HaNotify {
-    // двойных кавычек в шаблоне нет — вставляется в JSON как есть
-    private const val TPL =
-        "{% set ns = namespace(i=[]) %}{% for s in states.persistent_notification %}" +
-            "{% set ns.i = ns.i + [{'id': s.object_id, 'title': s.attributes.title | default(''), " +
-            "'message': s.attributes.message | default('')}] %}" +
-            "{% endfor %}{{ ns.i | to_json }}"
-
-    /** null — нет связи с HA; пустой список — уведомлений нет. */
+    /** null — нет связи с HA; пустой список — уведомлений нет. Свежие сверху. */
     fun fetch(): List<HaNote>? {
         if (!Prefs.haEnabled) return null
         val url = haBaseUrl()
         val tok = BuildConfig.HA_TOKEN.trim()
         if (url.isEmpty() || tok.isEmpty()) return null
-        val body = httpPostJson(
-            "$url/api/template",
-            "{\"template\":\"" + TPL + "\"}",
-            headers = mapOf("Authorization" to "Bearer $tok"),
-        ) ?: return null
+        val body = HaWs.notifications(url, tok) ?: return null
         return try {
-            val arr = JSONArray(body.trim())
+            val arr = JSONArray(body)
             val out = ArrayList<HaNote>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val title = o.optString("title", "").trim()
                 val msg = o.optString("message", "").trim()
                 if (title.isEmpty() && msg.isEmpty()) continue
-                out.add(HaNote(o.optString("id", ""), title, msg))
+                out.add(
+                    HaNote(
+                        o.optString("notification_id", ""),
+                        title,
+                        msg,
+                        o.optString("created_at", ""),
+                    ),
+                )
             }
+            out.sortByDescending { it.createdAt }
             out
         } catch (_: Exception) {
             null

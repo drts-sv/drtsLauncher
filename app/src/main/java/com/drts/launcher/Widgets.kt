@@ -647,27 +647,6 @@ fun NetChip(net: NetInfo, focused: Boolean, theme: BgTheme, accent: Accent) {
     }
 }
 
-/** Иконка «искры» — очистка/ускорение. */
-@Composable
-private fun SparkleGlyph(color: Color, size: androidx.compose.ui.unit.Dp = 24.dp) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        fun star(cx: Float, cy: Float, r: Float) {
-            val p = Path()
-            p.moveTo(cx, cy - r)
-            p.quadraticTo(cx, cy, cx + r, cy)
-            p.quadraticTo(cx, cy, cx, cy + r)
-            p.quadraticTo(cx, cy, cx - r, cy)
-            p.quadraticTo(cx, cy, cx, cy - r)
-            p.close()
-            drawPath(p, color)
-        }
-        star(w * 0.44f, h * 0.56f, w * 0.40f)
-        star(w * 0.80f, h * 0.22f, w * 0.17f)
-    }
-}
-
 /** Кнопка очистки памяти в шапке: в обычном состоянии значок, при фокусе раскрывается с пояснением. */
 @Composable
 fun CleanChip(focused: Boolean, theme: BgTheme, accent: Accent, busy: Boolean = false) {
@@ -690,7 +669,7 @@ fun CleanChip(focused: Boolean, theme: BgTheme, accent: Accent, busy: Boolean = 
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SparkleGlyph(color = if (focused) accent.color else theme.text2, size = 24.dp)
+        Glyph("clean", color = if (focused) accent.color else theme.text2, size = 24.dp)
         AnimatedVisibility(
             visible = focused,
             enter = fadeIn(tween(120)) + expandHorizontally(tween(180)),

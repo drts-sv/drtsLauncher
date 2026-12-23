@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,6 +53,7 @@ data class SettingRow(
     val onOk: (() -> Unit)? = null,
     val onLeft: (() -> Unit)? = null,
     val onRight: (() -> Unit)? = null,
+    val icon: String = "",
 )
 
 private fun onOff(v: Boolean): String = if (v) "Вкл" else "Выкл"
@@ -84,14 +86,14 @@ private fun buildSettings(
     onBackup: () -> Unit,
     onRestore: () -> Unit,
 ): List<SettingRow> {
-    fun bool(title: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit): SettingRow {
+    fun bool(title: String, hint: String, icon: String, get: () -> Boolean, set: (Boolean) -> Unit): SettingRow {
         val t: () -> Unit = { set(!get()); bump() }
-        return SettingRow(title, hint, onOff(get()), onOk = t, onLeft = t, onRight = t)
+        return SettingRow(title, hint, onOff(get()), onOk = t, onLeft = t, onRight = t, icon = icon)
     }
-    fun intOpt(title: String, hint: String, get: () -> Int, set: (Int) -> Unit): SettingRow {
+    fun intOpt(title: String, hint: String, icon: String, get: () -> Int, set: (Int) -> Unit): SettingRow {
         val dec: () -> Unit = { set(get() - 1); bump() }
         val inc: () -> Unit = { set(get() + 1); bump() }
-        return SettingRow(title, hint, get().toString(), onOk = inc, onLeft = dec, onRight = inc)
+        return SettingRow(title, hint, get().toString(), onOk = inc, onLeft = dec, onRight = inc, icon = icon)
     }
     val themeName = BG_THEMES.firstOrNull { it.key == Prefs.themeKey }?.name ?: BG_THEMES[0].name
     val accentName = ACCENTS.getOrElse(Prefs.accentIndex) { ACCENTS[0] }.name
@@ -101,25 +103,29 @@ private fun buildSettings(
             "Раздел Android TV: сеть, экран, звук…",
             "",
             onOk = { openSystemSettings(ctx) },
+            icon = "system",
         ),
         SettingRow(
             "Тема фона", "Цветовая схема лончера", themeName,
             onOk = { cycleTheme(1); bump() },
             onLeft = { cycleTheme(-1); bump() },
             onRight = { cycleTheme(1); bump() },
+            icon = "theme",
         ),
         SettingRow(
             "Акцент", "Цвет обводки и выделения", accentName,
             onOk = { cycleAccent(1); bump() },
             onLeft = { cycleAccent(-1); bump() },
             onRight = { cycleAccent(1); bump() },
+            icon = "accent",
         ),
-        bool("Часы 24 часа", "Формат времени в шапке", { Prefs.clock24 }, { Prefs.clock24 = it }),
-        bool("Дата под часами", "", { Prefs.showDate }, { Prefs.showDate = it }),
-        bool("Строка недавних", "Последние запуски на главном", { Prefs.showRecents }, { Prefs.showRecents = it }),
-        bool("Подписи приложений", "Имена под иконками", { Prefs.showLabels }, { Prefs.showLabels = it }),
-        bool("Карточки по нижнему краю", "Сетка прижата к низу экрана", { Prefs.alignBottom }, { Prefs.alignBottom = it }),
-        intOpt("Колонок в сетке", "4 – 7", { Prefs.columns }, { Prefs.columns = it.coerceIn(4, 7) }),
+        bool("Часы 24 часа", "Формат времени в шапке", "clock", { Prefs.clock24 }, { Prefs.clock24 = it }),
+        bool("Дата под часами", "", "date", { Prefs.showDate }, { Prefs.showDate = it }),
+        bool("Строка недавних", "Последние запуски на главном", "recents", { Prefs.showRecents }, { Prefs.showRecents = it }),
+        bool("Подписи приложений", "Имена под иконками", "labels", { Prefs.showLabels }, { Prefs.showLabels = it }),
+        bool("Карточки по нижнему краю", "Сетка прижата к низу экрана", "bottom", { Prefs.alignBottom }, { Prefs.alignBottom = it }),
+        bool("Снежинки", "Снег на главном экране, задерживается на плитках", "snow", { Prefs.snow }, { Prefs.snow = it }),
+        intOpt("Колонок в сетке", "4 – 7", "cols", { Prefs.columns }, { Prefs.columns = it.coerceIn(4, 7) }),
         run {
             val shapeName = CARD_SHAPES.firstOrNull { it.first == Prefs.cardShape }?.second ?: CARD_SHAPES[0].second
             val step: (Int) -> Unit = { dir ->
@@ -134,6 +140,7 @@ private fun buildSettings(
                 onOk = { step(1) },
                 onLeft = { step(-1) },
                 onRight = { step(1) },
+                icon = "shape",
             )
         },
         run {
@@ -148,6 +155,7 @@ private fun buildSettings(
                 onOk = { stepA(10) },
                 onLeft = { stepA(-10) },
                 onRight = { stepA(10) },
+                icon = "alpha",
             )
         },
         run {
@@ -163,16 +171,18 @@ private fun buildSettings(
                 onOk = { stepG(1) },
                 onLeft = { stepG(-1) },
                 onRight = { stepG(1) },
+                icon = "glass",
             )
         },
-        bool("Home Assistant", "Погода и уведомления из HA · по умолчанию выкл", { Prefs.haEnabled }, { Prefs.haEnabled = it }),
+        bool("Home Assistant", "Погода и уведомления из HA · по умолчанию выкл", "ha", { Prefs.haEnabled }, { Prefs.haEnabled = it }),
         SettingRow(
             "Сервер Home Assistant",
             "Поиск в локальной сети (mDNS) — нажмите ОК, чтобы найти",
             haUrlText,
             onOk = onFindHa,
+            icon = "haServer",
         ),
-        bool("Уведомления из Home Assistant", "persistent_notification на главном экране", { Prefs.haNotify }, { Prefs.haNotify = it }),
+        bool("Уведомления из Home Assistant", "persistent_notification на главном экране", "haNotify", { Prefs.haNotify }, { Prefs.haNotify = it }),
         run {
             val (free, total) = memStats(ctx)
             SettingRow(
@@ -184,6 +194,7 @@ private fun buildSettings(
                     Prefs.memFreed = (freed / (1024L * 1024L)).toInt()
                     bump()
                 },
+                icon = "clean",
             )
         },
         SettingRow(
@@ -191,6 +202,7 @@ private fun buildSettings(
             "Галерея обоев, фото из памяти или USB-накопителя",
             if (Prefs.wallpaper.isEmpty()) "Фон темы" else "Фото",
             onOk = { pickWallpaper() },
+            icon = "wallpaper",
         ),
         if (Prefs.wallpaper.isNotEmpty()) {
             SettingRow(
@@ -198,21 +210,24 @@ private fun buildSettings(
                 "Вернуть фон темы",
                 "",
                 onOk = { Prefs.wallpaper = ""; bump() },
+                icon = "wallpaperReset",
             )
         } else null,
-        SettingRow("Очистить недавние", "Убрать историю запусков", "", onOk = { Prefs.recents(emptyList()); bump() }),
-        SettingRow("Сбросить избранное", "Открепить все приложения", "", onOk = { Prefs.favorites(emptyList()); bump() }),
+        SettingRow("Очистить недавние", "Убрать историю запусков", "", onOk = { Prefs.recents(emptyList()); bump() }, icon = "recentClear"),
+        SettingRow("Сбросить избранное", "Открепить все приложения", "", onOk = { Prefs.favorites(emptyList()); bump() }, icon = "favReset"),
         SettingRow(
             "Сохранить бэкап настроек",
             "Все настройки и избранное → backupДДММГГ.json в папке приложения",
             backupMsg.ifEmpty { "Сохранить" },
             onOk = onBackup,
+            icon = "backup",
         ),
         SettingRow(
             "Восстановить из бэкапа",
             "Последний backup*.json из папки приложения, лончер перезапустится",
             restoreMsg.ifEmpty { "Восстановить" },
             onOk = onRestore,
+            icon = "restore",
         ),
         SettingRow(
             "О приложении",
@@ -224,6 +239,7 @@ private fun buildSettings(
                 else -> versionLabel
             },
             onOk = onCheckUpdate,
+            icon = "about",
         ),
     ).filterNotNull()
 }
@@ -464,6 +480,10 @@ private fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, ac
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (row.icon.isNotEmpty()) {
+            Glyph(row.icon, color = if (focused) accent.color else theme.text2.copy(alpha = 0.85f), size = 20.dp)
+            Spacer(Modifier.width(14.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 row.title,

@@ -111,6 +111,11 @@ object Prefs {
         ).coerceIn(0, 2)
         set(v) { sp.edit().putInt("glassMode", v.coerceIn(0, 2)).apply() }
 
+    /** Снежинки на главном экране (падают, задерживаются на плитках). */
+    var snow: Boolean
+        get() = sp.getBoolean("snow", true)
+        set(v) { sp.edit().putBoolean("snow", v).apply() }
+
     /** Показывать уведомления из Home Assistant (persistent_notification) на главном экране. */
     var haNotify: Boolean
         get() = sp.getBoolean("haNotify", false)
