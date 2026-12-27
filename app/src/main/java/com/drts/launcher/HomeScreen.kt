@@ -88,6 +88,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val press = remember { Press() }
+    val pressDown = remember { Press() }
     val net = rememberNetInfo()
     var weather by remember { mutableStateOf(WeatherRepo.cached()) }
 
@@ -321,15 +322,40 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                     }
                     AK.KEYCODE_DPAD_DOWN -> {
                         if (down) {
-                            if (selRow == 0) {
-                                if (contentRows.isNotEmpty()) {
-                                    selRow = 1
-                                    c = c.coerceAtMost(contentRows[0].size - 1)
+                            val ne = ev.nativeKeyEvent
+                            if (ne.repeatCount == 0) {
+                                if (selRow == 0) {
+                                    if (contentRows.isNotEmpty()) {
+                                        selRow = 1
+                                        c = c.coerceAtMost(contentRows[0].size - 1)
+                                    }
+                                } else if (contentRows.isNotEmpty() && selRow - 1 < contentRows.lastIndex) {
+                                    selRow++
+                                    clampTo()
                                 }
-                            } else if (contentRows.isNotEmpty() && selRow - 1 < contentRows.lastIndex) {
-                                selRow++
-                                clampTo()
+                                // удержание DOWN — экран «Все приложения» (#263)
+                                pressDown.longFired = false
+                                pressDown.job?.cancel()
+                                pressDown.job = scope.launch {
+                                    delay(500)
+                                    pressDown.longFired = true
+                                    Ui.screen = Screen.APPS
+                                }
+                            } else if (!pressDown.longFired) {
+                                // автоповтор, пока не сработало удержание
+                                if (selRow == 0) {
+                                    if (contentRows.isNotEmpty()) {
+                                        selRow = 1
+                                        c = c.coerceAtMost(contentRows[0].size - 1)
+                                    }
+                                } else if (contentRows.isNotEmpty() && selRow - 1 < contentRows.lastIndex) {
+                                    selRow++
+                                    clampTo()
+                                }
                             }
+                        } else {
+                            pressDown.job?.cancel()
+                            pressDown.job = null
                         }
                         true
                     }

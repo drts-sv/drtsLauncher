@@ -1,7 +1,12 @@
 package com.drts.launcher
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.KeyEvent as AK
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,17 +38,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Пункт контекстного меню приложения. */
+private data class AppMenu(val label: String, val run: () -> Unit)
+
+/** Системные настройки конкретного приложения. */
+private fun openAppSettings(ctx: Context, pkg: String) {
+    try {
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: Exception) {
+    }
+}
 
 @Composable
 fun AppsScreen(theme: BgTheme, accent: Accent) {
@@ -68,6 +90,10 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
         if (all.isNotEmpty()) runCatching { grid.animateScrollToItem(sel) }
     }
 
+    // контекстное меню приложения (долгое OK): открыть / на главный экран / настройки
+    var menuFor by remember { mutableStateOf<AppEntry?>(null) }
+    var menuIdx by remember { mutableIntStateOf(0) }
+
     val shortRef = rememberUpdatedState(newValue = {
         val e = all.getOrNull(sel)
         if (e != null) {
@@ -78,10 +104,8 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
     val longRef = rememberUpdatedState(newValue = {
         val e = all.getOrNull(sel)
         if (e != null) {
-            val cur = Prefs.favorites().toMutableList()
-            if (!cur.remove(e.comp)) cur.add(e.comp)
-            Prefs.favorites(cur)
-            favs = cur
+            menuIdx = 0
+            menuFor = e
         }
     })
 
@@ -93,7 +117,49 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
             .onPreviewKeyEvent { ev ->
                 val kc = ev.nativeKeyEvent.keyCode
                 val down = ev.type == KeyEventType.KeyDown
-                when (kc) {
+                val mEntry = menuFor
+                if (mEntry != null) {
+                    // меню открыто: только навигация по пунктам
+                    val fav = favs.contains(mEntry.comp)
+                    val items = listOf(
+                        AppMenu("Открыть") {
+                            menuFor = null
+                            Prefs.addRecent(mEntry.comp)
+                            AppsRepo.launch(ctx, mEntry)
+                        },
+                        AppMenu(if (fav) "Убрать с главного экрана" else "Добавить на главный экран") {
+                            val cur = Prefs.favorites().toMutableList()
+                            if (!cur.remove(mEntry.comp)) cur.add(mEntry.comp)
+                            Prefs.favorites(cur)
+                            favs = cur
+                            menuFor = null
+                        },
+                        AppMenu("Настройки приложения") {
+                            menuFor = null
+                            openAppSettings(ctx, mEntry.pkg)
+                        },
+                        AppMenu("Закрыть") { menuFor = null },
+                    )
+                    when (kc) {
+                        AK.KEYCODE_DPAD_UP -> {
+                            if (down) menuIdx = (menuIdx - 1 + items.size) % items.size
+                            true
+                        }
+                        AK.KEYCODE_DPAD_DOWN -> {
+                            if (down) menuIdx = (menuIdx + 1) % items.size
+                            true
+                        }
+                        AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
+                            if (down && ev.nativeKeyEvent.repeatCount == 0) items[menuIdx].run()
+                            true
+                        }
+                        AK.KEYCODE_BACK, AK.KEYCODE_ESCAPE -> {
+                            if (down) menuFor = null
+                            true
+                        }
+                        else -> true
+                    }
+                } else when (kc) {
                     AK.KEYCODE_DPAD_LEFT -> {
                         if (down && sel > 0) sel--
                         true
@@ -149,7 +215,7 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
                 Text("${all.size}", color = theme.text2, fontSize = 18.sp)
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "OK — открыть  ·  удерживайте OK — закрепить/открепить",
+                    "OK — открыть  ·  удерживайте OK — меню",
                     color = theme.text2.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                 )
@@ -166,7 +232,7 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
                 itemsIndexed(all, key = { _, e -> e.comp }) { i, e ->
                     AppTile(
                         entry = e,
-                        focused = i == sel,
+                        focused = i == sel && menuFor == null,
                         theme = theme,
                         accent = accent,
                         showLabel = showLabels,
@@ -174,7 +240,58 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
                     )
                 }
             }
-            HintBar("BACK — на главный экран", theme)
+            HintBar("удерживайте OK — меню приложения  ·  BACK — на главный экран", theme)
+        }
+
+        // контекстное меню поверх сетки
+        val mEntry = menuFor
+        if (mEntry != null) {
+            val fav = favs.contains(mEntry.comp)
+            val labels = listOf(
+                "Открыть",
+                if (fav) "Убрать с главного экрана" else "Добавить на главный экран",
+                "Настройки приложения",
+                "Закрыть",
+            )
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)))
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .width(420.dp)
+                    .background(theme.panel, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+            ) {
+                Text(
+                    mEntry.label,
+                    color = theme.text2,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp),
+                )
+                labels.forEachIndexed { i, lab ->
+                    val f = i == menuIdx
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .background(
+                                if (f) accent.color.copy(alpha = 0.24f) else Color.Transparent,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            lab,
+                            color = if (f) theme.text else theme.text2,
+                            fontSize = 17.sp,
+                            fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
     }
 }
