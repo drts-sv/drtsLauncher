@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +52,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /** Элемент файлового менеджера. */
@@ -68,6 +72,7 @@ data class FItem(val name: String, val path: String, val isDir: Boolean, val siz
 
 private val VIDEO_EXT = setOf("mp4", "mkv", "avi", "mov", "webm", "ts", "m4v", "3gp", "flv", "wmv", "mpg", "mpeg")
 private val AUDIO_EXT = setOf("mp3", "flac", "aac", "ogg", "wav", "m4a", "opus")
+private val TEXT_EXT = setOf("txt", "md", "json", "log", "xml", "ini", "cfg", "csv", "yml", "yaml", "m3u", "m3u8", "conf", "sh", "bat", "py", "js", "html", "css", "kt")
 
 private fun extOf(n: String) = n.substringAfterLast('.', "").lowercase()
 private fun isApkName(n: String) = extOf(n) == "apk"
@@ -77,6 +82,7 @@ private fun isImageName2(n: String): Boolean {
 }
 private fun isVideoName(n: String) = extOf(n) in VIDEO_EXT
 private fun isAudioName(n: String) = extOf(n) in AUDIO_EXT
+private fun isTextName(n: String) = extOf(n) in TEXT_EXT
 
 private fun mimeOf(n: String): String = when (extOf(n)) {
     "mp4", "m4v" -> "video/mp4"
@@ -114,6 +120,15 @@ private fun fmtSize(b: Long): String = when {
     else -> "$b Б"
 }
 
+private fun fmtDate(ms: Long): String =
+    if (ms <= 0) "" else SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault()).format(Date(ms))
+
+private fun fmtDur(ms: Long): String {
+    if (ms <= 0) return ""
+    val s = ms / 1000
+    return String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+}
+
 private fun listAll(dir: File): List<FItem> {
     val files = try {
         dir.listFiles() ?: emptyArray()
@@ -147,13 +162,22 @@ private fun imageThumb(path: String): ImageBitmap? {
     return BitmapFactory.decodeFile(path, opt)?.asImageBitmap()
 }
 
-private fun videoThumb(path: String): ImageBitmap? {
+private fun imageBig(path: String, target: Int): ImageBitmap? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, o)
+    var s = 1
+    while (o.outWidth / (s * 2) >= target && o.outHeight / (s * 2) >= target) s *= 2
+    val opt = BitmapFactory.Options().apply { inSampleSize = s }
+    return BitmapFactory.decodeFile(path, opt)?.asImageBitmap()
+}
+
+private fun videoThumb(path: String, target: Int = 160): ImageBitmap? {
     val r = MediaMetadataRetriever()
     return try {
         r.setDataSource(path)
         val bmp: Bitmap? = r.getFrameAtTime(2_000_000L) ?: r.getFrameAtTime(0)
         if (bmp == null) null else {
-            val k = 160f / maxOf(bmp.width, bmp.height)
+            val k = target.toFloat() / maxOf(bmp.width, bmp.height)
             val w = (bmp.width * k).toInt().coerceAtLeast(16)
             val h = (bmp.height * k).toInt().coerceAtLeast(16)
             Bitmap.createScaledBitmap(bmp, w, h, true).asImageBitmap()
@@ -181,16 +205,39 @@ private suspend fun loadThumb(f: FItem): ImageBitmap? = withContext(Dispatchers.
     }
 }
 
-private suspend fun loadFullImage(path: String): ImageBitmap? = withContext(Dispatchers.IO) {
+/** Метаданные видео/аудио: длительность, размер кадра. */
+private data class MediaInfo(val durationMs: Long = 0, val w: Int = 0, val h: Int = 0)
+
+private suspend fun mediaInfo(path: String): MediaInfo = withContext(Dispatchers.IO) {
+    val r = MediaMetadataRetriever()
     try {
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, o)
-        var s = 1
-        while (o.outWidth / (s * 2) >= 1600 && o.outHeight / (s * 2) >= 1600) s *= 2
-        val opt = BitmapFactory.Options().apply { inSampleSize = s }
-        BitmapFactory.decodeFile(path, opt)?.asImageBitmap()
+        r.setDataSource(path)
+        MediaInfo(
+            durationMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0,
+            w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0,
+            h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0,
+        )
     } catch (_: Exception) {
-        null
+        MediaInfo()
+    } finally {
+        runCatching { r.release() }
+    }
+}
+
+private suspend fun readTextHead(path: String, limit: Int = 12000): String = withContext(Dispatchers.IO) {
+    try {
+        File(path).bufferedReader().use { rd ->
+            val buf = CharArray(limit)
+            var n = 0
+            while (n < limit) {
+                val r = rd.read(buf, n, limit - n)
+                if (r <= 0) break
+                n += r
+            }
+            String(buf, 0, n)
+        }
+    } catch (_: Exception) {
+        ""
     }
 }
 
@@ -210,17 +257,13 @@ private fun uniqueTarget(dir: File, name: String): File {
     }
 }
 
-/** Копирование файла/папки в целевую папку; возвращает имя результата или сообщение об ошибке. */
+/** Копирование файла/папки в целевую папку; возвращает сообщение об итоге. */
 private fun copyInto(src: File, dstDir: File): String {
     if (src.absolutePath == dstDir.absolutePath || dstDir.absolutePath.startsWith(src.absolutePath + File.separator))
         return "Нельзя копировать папку внутрь себя"
     val target = uniqueTarget(dstDir, src.name)
     return try {
-        if (src.isDirectory) {
-            src.copyRecursively(target, overwrite = false)
-        } else {
-            src.copyTo(target, overwrite = false)
-        }
+        if (src.isDirectory) src.copyRecursively(target, overwrite = false) else src.copyTo(target, overwrite = false)
         "Скопировано: ${src.name} → ${target.name}"
     } catch (e: Exception) {
         "Ошибка копирования: ${e.message ?: e.javaClass.simpleName}"
@@ -253,7 +296,11 @@ private fun openExternal(ctx: android.content.Context, f: FItem): Boolean = runC
     ctx.startActivity(i)
 }.isSuccess
 
-/** Встроенный файловый менеджер: две панели как в проводнике, превью фото/видео, копирование и перенос. */
+/**
+ * Файловый менеджер: слева (1/3) список папок/файлов текущей папки,
+ * справа (2/3) — содержимое выбранной папки или предпросмотр выбранного файла
+ * (текст, графика, видео, аудио). Копирование/перенос через буфер.
+ */
 @Composable
 fun FilesScreen(theme: BgTheme, accent: Accent) {
     val ctx = LocalContext.current
@@ -264,17 +311,15 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted = ok }
     LaunchedEffect(Unit) { if (!granted) runCatching { ask.launch(Manifest.permission.READ_EXTERNAL_STORAGE) } }
 
-    // две панели: 0 — левая, 1 — правая
-    var active by remember { mutableIntStateOf(0) }
-    var dir0 by remember { mutableStateOf<String?>(null) }
-    var dir1 by remember { mutableStateOf<String?>(null) }
-    var items0 by remember { mutableStateOf<List<FItem>>(emptyList()) }
-    var items1 by remember { mutableStateOf<List<FItem>>(emptyList()) }
-    var sel0 by remember { mutableIntStateOf(0) }
-    var sel1 by remember { mutableIntStateOf(0) }
+    var curDir by remember { mutableStateOf<String?>(null) }
+    var items by remember { mutableStateOf<List<FItem>>(emptyList()) }
+    var sel by remember { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
-
     var note by remember { mutableStateOf("") }
+
+    var clip by remember { mutableStateOf<FItem?>(null) }
+    var clipMove by remember { mutableStateOf(false) }
+
     var menuFor by remember { mutableStateOf<FItem?>(null) }
     var menuIdx by remember { mutableIntStateOf(0) }
     var confirmFor by remember { mutableStateOf<FItem?>(null) }
@@ -282,64 +327,42 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
     var viewer by remember { mutableStateOf<String?>(null) }
     var viewerImg by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(dir0, granted, reload) {
-        items0 = withContext(Dispatchers.IO) { loadPane(dir0, granted) }
+    LaunchedEffect(curDir, granted, reload) {
+        items = withContext(Dispatchers.IO) { loadPane(curDir, granted) }
     }
-    LaunchedEffect(dir1, granted, reload) {
-        items1 = withContext(Dispatchers.IO) { loadPane(dir1, granted) }
-    }
-    LaunchedEffect(items0.size) { if (sel0 > items0.lastIndex) sel0 = items0.lastIndex.coerceAtLeast(0) }
-    LaunchedEffect(items1.size) { if (sel1 > items1.lastIndex) sel1 = items1.lastIndex.coerceAtLeast(0) }
+    LaunchedEffect(items.size) { if (sel > items.lastIndex) sel = items.lastIndex.coerceAtLeast(0) }
 
     LaunchedEffect(viewer) {
         val v = viewer
         viewerImg = null
-        if (v != null) viewerImg = loadFullImage(v)
+        if (v != null) viewerImg = withContext(Dispatchers.IO) { imageBig(v, 1600) }
     }
 
-    val listState0 = rememberLazyListState()
-    val listState1 = rememberLazyListState()
+    val listState = rememberLazyListState()
     val focus = remember { FocusRequester() }
     grabRootFocus(focus)
-    LaunchedEffect(sel0, items0.size, active) {
-        if (active == 0 && items0.isNotEmpty()) runCatching { listState0.animateScrollToItem(sel0) }
-    }
-    LaunchedEffect(sel1, items1.size, active) {
-        if (active == 1 && items1.isNotEmpty()) runCatching { listState1.animateScrollToItem(sel1) }
+    LaunchedEffect(sel, items.size) {
+        if (items.isNotEmpty()) runCatching { listState.animateScrollToItem(sel) }
     }
 
-    fun itemsOf(p: Int) = if (p == 0) items0 else items1
-    fun selOf(p: Int) = if (p == 0) sel0 else sel1
-    fun setSel(p: Int, v: Int) {
-        if (p == 0) sel0 = v else sel1 = v
-    }
-    fun selected(): FItem? = itemsOf(active).getOrNull(selOf(active))
-    fun otherDir(): String? = if (active == 0) dir1 else dir0
-    fun otherName(): String = if (active == 0) "правую" else "левую"
+    fun selected(): FItem? = items.getOrNull(sel)
 
     fun enterDir(f: FItem) {
-        if (active == 0) {
-            dir0 = f.path; sel0 = 0
-        } else {
-            dir1 = f.path; sel1 = 0
-        }
+        curDir = f.path
+        sel = 0
         note = ""
     }
 
     fun goUp() {
-        val d = if (active == 0) dir0 else dir1
+        val d = curDir
         if (d == null) {
             Ui.screen = Screen.SETTINGS
             return
         }
         val p = File(d).parentFile?.absolutePath
         val roots = storageRoots().map { it.path }.toSet() + setOf("/storage")
-        val up = if (p == null || p in roots) null else p
-        if (active == 0) {
-            dir0 = up; sel0 = 0
-        } else {
-            dir1 = up; sel1 = 0
-        }
+        curDir = if (p == null || p in roots) null else p
+        sel = 0
         note = ""
     }
 
@@ -354,31 +377,31 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                 }
             }
             isImageName2(f.name) -> viewer = f.path
-            isVideoName(f.name) || isAudioName(f.name) -> {
-                note = if (openExternal(ctx, f)) "" else "Нет приложения для ${f.name}"
-            }
             else -> note = if (openExternal(ctx, f)) "" else "Нет приложения для ${f.name}"
         }
     }
 
-    fun copyOrMove(f: FItem, move: Boolean) {
-        val d = otherDir()
-        if (d == null) {
-            note = "Откройте папку в другой панели"
-            return
-        }
-        val src = File(f.path)
-        val dst = File(d)
-        if (src.parentFile?.absolutePath == dst.absolutePath) {
-            note = "Файл уже в другой панели"
+    fun setClip(f: FItem, move: Boolean) {
+        clip = f
+        clipMove = move
+        note = (if (move) "Перенос: " else "Копия: ") + f.name + " — выберите папку и «Вставить»"
+    }
+
+    fun pasteTo(targetDir: File) {
+        val c = clip ?: return
+        val src = File(c.path)
+        if (src.parentFile?.absolutePath == targetDir.absolutePath) {
+            note = "Файл уже в этой папке"
             return
         }
         scope.launch {
+            val move = clipMove
             note = if (move) "Переношу…" else "Копирую…"
             val res = withContext(Dispatchers.IO) {
-                if (move) moveInto(src, dst) else copyInto(src, dst)
+                if (move) moveInto(src, targetDir) else copyInto(src, targetDir)
             }
             note = res
+            if (res.startsWith("Скопировано:") || res.startsWith("Перенесено:")) clip = null
             reload++
         }
     }
@@ -391,8 +414,12 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
 
     fun menuItems(f: FItem): List<String> = buildList {
         add("Открыть")
-        add(if (f.isDir) "Копировать в ${otherName()} панель" else "Копировать → ${if (active == 0) "право" else "лево"}")
-        add("Переместить → ${if (active == 0) "право" else "лево"}")
+        add("Копировать")
+        add("Переместить")
+        if (clip != null) {
+            if (f.isDir) add("Вставить в «${f.name}»")
+            if (curDir != null) add("Вставить сюда")
+        }
         if (!f.isDir) add("Удалить")
         add("Закрыть")
     }
@@ -400,12 +427,15 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
     fun runMenuAct(f: FItem, act: String) {
         when {
             act == "Открыть" -> openItem(f)
-            act.startsWith("Копировать") -> copyOrMove(f, false)
-            act.startsWith("Переместить") -> copyOrMove(f, true)
+            act == "Копировать" -> setClip(f, false)
+            act == "Переместить" -> setClip(f, true)
+            act.startsWith("Вставить в «") -> pasteTo(File(f.path))
+            act == "Вставить сюда" -> curDir?.let { pasteTo(File(it)) }
             act == "Удалить" -> {
                 confirmIdx = 1
                 confirmFor = f
             }
+            else -> {}
         }
     }
 
@@ -419,7 +449,6 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                 val down = ev.type == KeyEventType.KeyDown
                 val rep = ev.nativeKeyEvent.repeatCount
 
-                // просмотр изображения
                 if (viewer != null) {
                     if (down && (kc == AK.KEYCODE_BACK || kc == AK.KEYCODE_DPAD_CENTER || kc == AK.KEYCODE_ENTER)) {
                         viewer = null
@@ -475,27 +504,11 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                     }
                 } else when (kc) {
                     AK.KEYCODE_DPAD_UP -> {
-                        if (down) {
-                            val p = active
-                            val s = selOf(p)
-                            if (s > 0) setSel(p, s - 1)
-                        }
+                        if (down && sel > 0) sel--
                         true
                     }
                     AK.KEYCODE_DPAD_DOWN -> {
-                        if (down) {
-                            val p = active
-                            val s = selOf(p)
-                            if (s < itemsOf(p).lastIndex) setSel(p, s + 1)
-                        }
-                        true
-                    }
-                    AK.KEYCODE_DPAD_LEFT -> {
-                        if (down) active = 0
-                        true
-                    }
-                    AK.KEYCODE_DPAD_RIGHT -> {
-                        if (down) active = 1
+                        if (down && sel < items.lastIndex) sel++
                         true
                     }
                     AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
@@ -507,10 +520,9 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                                 press.job = scope.launch {
                                     delay(500)
                                     press.longFired = true
-                                    val f = selected()
-                                    if (f != null) {
+                                    selected()?.let {
                                         menuIdx = 0
-                                        menuFor = f
+                                        menuFor = it
                                     }
                                 }
                             } else if (!press.longFired) {
@@ -546,7 +558,7 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                 Text(
                     note.ifEmpty {
                         if (!granted) "Нужен доступ к памяти"
-                        else "◀ ▶ — вторая панель  ·  OK — открыть  ·  удерживайте OK — копировать/перенести/удалить"
+                        else "OK — войти/открыть  ·  удерживайте OK — копировать/перенести/удалить  ·  BACK — вверх"
                     },
                     color = if (note.startsWith("Ошибка") || note.startsWith("Не ") || !granted) accent.color
                     else theme.text2.copy(alpha = 0.8f),
@@ -556,33 +568,80 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                     modifier = Modifier.weight(1f),
                 )
             }
+            if (clip != null) {
+                val c = clip!!
+                Text(
+                    (if (clipMove) "Буфер переноса: " else "Буфер копии: ") + c.name +
+                        "   ·  удерживайте OK на папке → «Вставить в «…»»",
+                    color = accent.color,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                Pane(
-                    path = dir0,
-                    items = items0,
-                    sel = sel0,
-                    active = active == 0,
-                    theme = theme,
-                    accent = accent,
-                    listState = listState0,
-                    modifier = Modifier.weight(1f),
-                )
+                // левая панель: 1/3 — список папок и файлов текущей папки
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(theme.panel.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                        .border(2.dp, accent.color, RoundedCornerShape(16.dp))
+                        .padding(8.dp),
+                ) {
+                    Text(
+                        when {
+                            curDir == null -> "Хранилища"
+                            else -> curDir!!.removePrefix("/storage/emulated/0").let { s ->
+                                if (s.isEmpty()) "Внутренняя память" else "/" + s.trimStart('/')
+                            }
+                        },
+                        color = theme.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                    )
+                    if (items.isEmpty()) {
+                        Text(
+                            "Пусто",
+                            color = theme.text2.copy(alpha = 0.6f),
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(start = 8.dp, top = 10.dp),
+                        )
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            itemsIndexed(items, key = { _, it -> it.path }) { i, it ->
+                                FRowLeft(it, focused = i == sel, theme = theme, accent = accent)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.width(10.dp))
-                Pane(
-                    path = dir1,
-                    items = items1,
-                    sel = sel1,
-                    active = active == 1,
+                // правая панель: 2/3 — содержимое выбранной папки или предпросмотр файла
+                PreviewPane(
+                    sel = selected(),
+                    granted = granted,
                     theme = theme,
                     accent = accent,
-                    listState = listState1,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(2f)
+                        .fillMaxHeight()
+                        .background(theme.panel.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                        .padding(10.dp),
                 )
             }
             HintBar(
                 if (!granted) "Разрешение на чтение памяти: Настройки Android → Приложения → drts Launcher"
-                else "OK — войти/открыть  ·  удерживайте OK — меню  ·  BACK — вверх  ·  ◀ ▶ — другая панель",
+                else "Слева — выбор папки/файла, справа — содержимое папки или предпросмотр",
                 theme,
             )
         }
@@ -687,81 +746,22 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
 }
 
 @Composable
-private fun Pane(
-    path: String?,
-    items: List<FItem>,
-    sel: Int,
-    active: Boolean,
-    theme: BgTheme,
-    accent: Accent,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    modifier: Modifier = Modifier,
-) {
-    val bd = if (active) accent.color else Color.White.copy(alpha = 0.10f)
-    Column(
-        modifier
-            .background(theme.panel.copy(alpha = if (active) 0.92f else 0.55f), RoundedCornerShape(16.dp))
-            .border(if (active) 2.dp else 1.dp, bd, RoundedCornerShape(16.dp))
-            .padding(8.dp),
-    ) {
-        val title = when {
-            path == null -> "Хранилища"
-            else -> path.removePrefix("/storage/emulated/0").let { s ->
-                if (s.isEmpty()) "Внутренняя память" else "/" + s.trimStart('/')
-            }
-        }
-        Text(
-            title,
-            color = if (active) theme.text else theme.text2,
-            fontSize = 15.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-        )
-        if (items.isEmpty()) {
-            Text(
-                "Пусто",
-                color = theme.text2.copy(alpha = 0.6f),
-                fontSize = 15.sp,
-                modifier = Modifier.padding(start = 10.dp, top = 12.dp),
-            )
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                itemsIndexed(items, key = { _, it -> it.path }) { i, it ->
-                    FRow(it, focused = i == sel, active = active, theme = theme, accent = accent)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FRow(it: FItem, focused: Boolean, active: Boolean, theme: BgTheme, accent: Accent) {
-    val bg = when {
-        focused && active -> accent.color.copy(alpha = 0.28f)
-        focused -> Color.White.copy(alpha = 0.10f)
-        else -> Color.Transparent
-    }
+private fun FRowLeft(it: FItem, focused: Boolean, theme: BgTheme, accent: Accent) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(bg, RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(if (focused) accent.color.copy(alpha = 0.28f) else Color.Transparent, RoundedCornerShape(12.dp))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumb(it, active, theme, accent)
-        Spacer(Modifier.width(10.dp))
+        Thumb(it, focused, theme, accent)
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 it.name,
-                color = if (focused && active) theme.text else theme.text2,
-                fontSize = 15.sp,
-                fontWeight = if (focused && active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (focused) theme.text else theme.text2,
+                fontSize = 14.sp,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -791,20 +791,210 @@ private fun Thumb(f: FItem, active: Boolean, theme: BgTheme, accent: Accent) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
-            .size(width = 52.dp, height = 36.dp)
+            .size(width = 44.dp, height = 32.dp)
             .clip(shape)
-            .background(if (active && isApkName(f.name)) theme.panelHi else theme.panel.copy(alpha = 0.8f)),
+            .background(theme.panelHi.copy(alpha = 0.7f)),
         contentAlignment = Alignment.Center,
     ) {
         val bmp = img
         when {
             bmp != null -> Image(bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            f.isDir -> Text("▣", color = if (active) accent.color else theme.text2, fontSize = 18.sp)
-            isVideoName(f.name) -> Text("▶", color = if (active) accent.color else theme.text2, fontSize = 16.sp)
-            isImageName2(f.name) -> Text("▤", color = if (active) accent.color else theme.text2, fontSize = 16.sp)
-            isAudioName(f.name) -> Text("♪", color = if (active) accent.color else theme.text2, fontSize = 16.sp)
-            isApkName(f.name) -> Text("⬒", color = if (active) accent.color else theme.text2, fontSize = 16.sp)
-            else -> Text("▧", color = theme.text2, fontSize = 16.sp)
+            f.isDir -> Text("▣", color = if (active) accent.color else theme.text2, fontSize = 16.sp)
+            isVideoName(f.name) -> Text("▶", color = if (active) accent.color else theme.text2, fontSize = 14.sp)
+            isImageName2(f.name) -> Text("▤", color = if (active) accent.color else theme.text2, fontSize = 14.sp)
+            isAudioName(f.name) -> Text("♪", color = if (active) accent.color else theme.text2, fontSize = 14.sp)
+            isApkName(f.name) -> Text("⬒", color = if (active) accent.color else theme.text2, fontSize = 14.sp)
+            isTextName(f.name) -> Text("≡", color = if (active) accent.color else theme.text2, fontSize = 14.sp)
+            else -> Text("▧", color = theme.text2, fontSize = 14.sp)
         }
+    }
+}
+
+// ---------- правая панель: содержимое папки / предпросмотр файла ----------
+
+@Composable
+private fun PreviewPane(sel: FItem?, granted: Boolean, theme: BgTheme, accent: Accent, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        when {
+            !granted -> Text("Нужен доступ к памяти", color = theme.text2, fontSize = 16.sp)
+            sel == null -> Text("Выберите папку или файл слева", color = theme.text2.copy(alpha = 0.7f), fontSize = 16.sp)
+            sel.isDir -> DirPreview(sel, theme, accent)
+            isImageName2(sel.name) -> ImagePreview(sel, theme, accent)
+            isVideoName(sel.name) -> VideoPreview(sel, theme, accent)
+            isAudioName(sel.name) -> AudioPreview(sel, theme, accent)
+            isTextName(sel.name) -> TextPreview(sel, theme, accent)
+            else -> FilePreview(sel, theme, accent)
+        }
+    }
+}
+
+@Composable
+private fun DirPreview(dir: FItem, theme: BgTheme, accent: Accent) {
+    var list by remember(dir.path) { mutableStateOf<List<FItem>?>(null) }
+    LaunchedEffect(dir.path) {
+        list = withContext(Dispatchers.IO) { listAll(File(dir.path)).take(300) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        val l = list
+        Text(
+            "Содержимое: ${dir.name}" + (if (l != null) "  ·  ${l.size}" else ""),
+            color = theme.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(6.dp))
+        if (l == null) {
+            Text("Читаю…", color = theme.text2, fontSize = 14.sp)
+        } else if (l.isEmpty()) {
+            Text("Папка пуста", color = theme.text2.copy(alpha = 0.7f), fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(l, key = { _, it -> it.path }) { _, it ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Thumb(it, false, theme, accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            it.name,
+                            color = theme.text2,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (it.isDir) "папка" else fmtSize(it.size),
+                            color = theme.text2.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImagePreview(f: FItem, theme: BgTheme, accent: Accent) {
+    var img by remember(f.path) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(f.path) { img = withContext(Dispatchers.IO) { imageBig(f.path, 1280) } }
+    Column(Modifier.fillMaxSize()) {
+        Text(f.name, color = theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${fmtSize(f.size)}  ·  ${fmtDate(f.modified)}", color = theme.text2.copy(alpha = 0.7f), fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            val b = img
+            if (b != null) Image(b, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else Text("Загружаю…", color = theme.text2, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun VideoPreview(f: FItem, theme: BgTheme, accent: Accent) {
+    var frame by remember(f.path) { mutableStateOf<ImageBitmap?>(null) }
+    var info by remember(f.path) { mutableStateOf(MediaInfo()) }
+    LaunchedEffect(f.path) {
+        info = mediaInfo(f.path)
+        frame = withContext(Dispatchers.IO) { videoThumb(f.path, 480) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(f.name, color = theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val meta = buildList {
+            add(fmtSize(f.size))
+            if (info.durationMs > 0) add(fmtDur(info.durationMs))
+            if (info.w > 0 && info.h > 0) add("${info.w}×${info.h}")
+            add(fmtDate(f.modified))
+        }.joinToString("  ·  ")
+        Text(meta, color = theme.text2.copy(alpha = 0.7f), fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+            val b = frame
+            if (b != null) {
+                Image(b, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Box(
+                    Modifier.align(Alignment.Center).size(56.dp).background(accent.color.copy(alpha = 0.75f), RoundedCornerShape(28.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Text("▶", color = Color.White, fontSize = 26.sp) }
+            } else {
+                Text("Читаю кадр…", color = theme.text2, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioPreview(f: FItem, theme: BgTheme, accent: Accent) {
+    var info by remember(f.path) { mutableStateOf(MediaInfo()) }
+    LaunchedEffect(f.path) { info = mediaInfo(f.path) }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(96.dp).background(theme.panelHi, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+            Text("♪", color = accent.color, fontSize = 44.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(f.name, color = theme.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            listOfNotNull(fmtSize(f.size), fmtDur(info.durationMs).ifEmpty { null }, fmtDate(f.modified)).joinToString("  ·  "),
+            color = theme.text2.copy(alpha = 0.75f),
+            fontSize = 13.sp,
+        )
+    }
+}
+
+@Composable
+private fun TextPreview(f: FItem, theme: BgTheme, accent: Accent) {
+    var text by remember(f.path) { mutableStateOf<String?>(null) }
+    LaunchedEffect(f.path) { text = readTextHead(f.path) }
+    Column(Modifier.fillMaxSize()) {
+        Text(f.name, color = theme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            "${fmtSize(f.size)}  ·  ${fmtDate(f.modified)}",
+            color = theme.text2.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        val t = text
+        if (t == null) {
+            Text("Читаю…", color = theme.text2, fontSize = 14.sp)
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                item {
+                    Text(
+                        t.ifEmpty { "(пусто или не читается)" },
+                        color = theme.text2,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        lineHeight = 17.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilePreview(f: FItem, theme: BgTheme, accent: Accent) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(96.dp).background(theme.panelHi, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+            Text(
+                when {
+                    isApkName(f.name) -> "⬒"
+                    else -> "▧"
+                },
+                color = accent.color,
+                fontSize = 40.sp,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(f.name, color = theme.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${fmtSize(f.size)}  ·  ${fmtDate(f.modified)}",
+            color = theme.text2.copy(alpha = 0.75f),
+            fontSize = 13.sp,
+        )
     }
 }

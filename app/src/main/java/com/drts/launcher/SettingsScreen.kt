@@ -104,6 +104,13 @@ private fun buildSettings(
     val accentName = ACCENTS.getOrElse(Prefs.accentIndex) { ACCENTS[0] }.name
     return listOf<SettingRow?>(
         SettingRow(
+            "Файловый менеджер",
+            "Внутренняя память и USB: просмотр, копирование, перенос, удаление",
+            "",
+            onOk = { Ui.screen = Screen.FILES },
+            icon = "files",
+        ),
+        SettingRow(
             "Системные настройки",
             "Раздел Android TV: сеть, экран, звук…",
             "",
@@ -207,13 +214,6 @@ private fun buildSettings(
             if (Prefs.wallpaper.isEmpty()) "Фон темы" else "Фото",
             onOk = { pickWallpaper() },
             icon = "wallpaper",
-        ),
-        SettingRow(
-            "Файловый менеджер",
-            "Внутренняя память и USB: APK — установка, фото — обои, удаление файлов",
-            "",
-            onOk = { Ui.screen = Screen.FILES },
-            icon = "files",
         ),
         if (Prefs.wallpaper.isNotEmpty()) {
             SettingRow(
