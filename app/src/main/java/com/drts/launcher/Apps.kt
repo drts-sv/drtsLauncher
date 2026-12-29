@@ -32,12 +32,17 @@ object AppsRepo {
         return comp.takeIf { it.isNotEmpty() && !it.contains('/') && it.contains('.') }
     }
 
-    /** Все приложения с иконкой в списке (LAUNCHER + LEANBACK_LAUNCHER), без себя. */
+    /**
+     * Все приложения с иконкой в списке (LAUNCHER + LEANBACK_LAUNCHER), без себя.
+     * Одна карточка на пакет: TV-вариант (LEANBACK_LAUNCHER) приоритетнее обычного,
+     * иначе приложение с двумя фильтрами (например Night Player .MainActivity и
+     * .MainActivityTv, AmneziaWG) попадает в сетку дважды.
+     */
     fun all(ctx: Context): List<AppEntry> {
         val pm = ctx.packageManager
         val self = ctx.packageName
         val out = LinkedHashMap<String, AppEntry>()
-        for (cat in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
+        for (cat in listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)) {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(cat)
             val list: List<ResolveInfo> = try {
                 pm.queryIntentActivities(intent, 0)
@@ -48,13 +53,13 @@ object AppsRepo {
                 val ai = ri.activityInfo ?: continue
                 if (ai.packageName == self) continue
                 val comp = ComponentName(ai.packageName, ai.name).flattenToString()
-                if (out.containsKey(comp)) continue
+                if (out.containsKey(ai.packageName)) continue
                 val label = try {
                     ri.loadLabel(pm).toString()
                 } catch (_: Exception) {
                     ai.packageName
                 }
-                out[comp] = AppEntry(comp, ai.packageName, ai.name, label.ifBlank { ai.packageName })
+                out[ai.packageName] = AppEntry(comp, ai.packageName, ai.name, label.ifBlank { ai.packageName })
             }
         }
         return out.values.sortedBy { it.label.lowercase() }
