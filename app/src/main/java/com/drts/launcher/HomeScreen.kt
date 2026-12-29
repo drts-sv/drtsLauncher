@@ -63,13 +63,11 @@ import java.util.Locale
 
 sealed interface HItem {
     data class Fav(val e: AppEntry) : HItem
-    data class Recent(val e: AppEntry) : HItem
     object AddApps : HItem
 }
 
 private fun itemKey(i: HItem): String = when (i) {
     is HItem.Fav -> "f:" + i.e.comp
-    is HItem.Recent -> "r:" + i.e.comp
     HItem.AddApps -> "add"
 }
 
@@ -134,10 +132,8 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
     var all by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var favs by remember { mutableStateOf(Prefs.favorites()) }
-    var recents by remember { mutableStateOf(Prefs.recents()) }
     val cols = Prefs.columns
     val showLabels = Prefs.showLabels
-    val showRecents = Prefs.showRecents
 
     LaunchedEffect(Events.resume, Events.pkg) {
         val loaded = withContext(Dispatchers.IO) { AppsRepo.all(ctx) }
@@ -149,11 +145,6 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
             Prefs.favorites(nf)
             favs = nf
         }
-        val nr = recents.filter { s -> AppsRepo.pkgOf(s)?.let { it in installed } == true }
-        if (nr != recents) {
-            Prefs.recents(nr)
-            recents = nr
-        }
         loading = false
     }
 
@@ -162,11 +153,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
     val favEntries = remember(favs, all) {
         favs.mapNotNull { s -> byComp[s] ?: AppsRepo.pkgOf(s)?.let { p -> byPkg[p]?.firstOrNull() } }
     }
-    val recentEntries = remember(recents, all) {
-        recents.mapNotNull { s -> byComp[s] ?: AppsRepo.pkgOf(s)?.let { p -> byPkg[p]?.firstOrNull() } }
-    }
-
-    val contentRows: List<List<HItem>> = remember(favEntries, recentEntries, cols, showRecents) {
+    val contentRows: List<List<HItem>> = remember(favEntries, cols) {
         buildList {
             val main = favEntries.map { HItem.Fav(it) } + HItem.AddApps
             main.chunked(cols).forEach { add(it) }
@@ -218,12 +205,11 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         favs = cur
         val entries = cur.mapNotNull { s -> byComp[s] ?: AppsRepo.pkgOf(s)?.let { p -> byPkg[p]?.firstOrNull() } }
         val fi = entries.indexOfFirst { it.comp == item.e.comp }.coerceAtLeast(0)
-        val offset = 0
-        selRow = offset + fi / cols + 1
+        selRow = fi / cols + 1
         c = fi % cols
     }
 
-    LaunchedEffect(contentRows.size, cols, showRecents) { clampTo() }
+    LaunchedEffect(contentRows.size, cols) { clampTo() }
 
     val focus = remember { FocusRequester() }
     grabRootFocus(focus)
@@ -244,16 +230,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         } else {
             val item = contentRows.getOrNull(selRow - 1)?.getOrNull(c)
             when (item) {
-                is HItem.Fav -> {
-                    Prefs.addRecent(item.e.comp)
-                    recents = Prefs.recents()
-                    AppsRepo.launch(ctx, item.e)
-                }
-                is HItem.Recent -> {
-                    Prefs.addRecent(item.e.comp)
-                    recents = Prefs.recents()
-                    AppsRepo.launch(ctx, item.e)
-                }
+                is HItem.Fav -> AppsRepo.launch(ctx, item.e)
                 HItem.AddApps -> Ui.screen = Screen.APPS
                 null -> {}
             }
@@ -266,11 +243,6 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                 is HItem.Fav -> {
                     // удержание OK на избранном — ручная сортировка плитки
                     moving = true
-                }
-                is HItem.Recent -> {
-                    val nr = recents.filter { AppsRepo.pkgOf(it) != item.e.pkg }
-                    Prefs.recents(nr)
-                    recents = nr
                 }
                 else -> {}
             }
@@ -454,7 +426,6 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                                     val flip = (ri + ci) % 2 == 1
                                     when (item) {
                                         is HItem.Fav -> AppTile(item.e, f, theme, accent, showLabels, moving = f && moving, flip = flip)
-                                        is HItem.Recent -> AppTile(item.e, f, theme, accent, showLabels, small = true, flip = flip)
                                         HItem.AddApps -> ActionTile("Все приложения", f, theme, accent, showLabels, cellW, flip = flip)
                                     }
                                 }

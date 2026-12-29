@@ -26,9 +26,6 @@ object Prefs {
         get() = sp.getBoolean("showDate", true)
         set(v) { sp.edit().putBoolean("showDate", v).apply() }
 
-    var showRecents: Boolean
-        get() = sp.getBoolean("showRecents", false)
-        set(v) { sp.edit().putBoolean("showRecents", v).apply() }
 
     var showLabels: Boolean
         get() = sp.getBoolean("showLabels", true)
@@ -175,17 +172,6 @@ object Prefs {
         }
         ed.apply()
         return n
-    }
-
-    fun recents(): List<String> = readList("recents")
-    fun recents(list: List<String>) = writeList("recents", list)
-
-    fun addRecent(comp: String) {
-        val l = recents().toMutableList()
-        l.remove(comp)
-        l.add(0, comp)
-        while (l.size > 12) l.removeAt(l.size - 1)
-        recents(l)
     }
 
     private fun readList(key: String): List<String> {

@@ -96,10 +96,7 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
 
     val shortRef = rememberUpdatedState(newValue = {
         val e = all.getOrNull(sel)
-        if (e != null) {
-            Prefs.addRecent(e.comp)
-            AppsRepo.launch(ctx, e)
-        }
+        if (e != null) AppsRepo.launch(ctx, e)
     })
     val longRef = rememberUpdatedState(newValue = {
         val e = all.getOrNull(sel)
@@ -124,7 +121,6 @@ fun AppsScreen(theme: BgTheme, accent: Accent) {
                     val items = listOf(
                         AppMenu("Открыть") {
                             menuFor = null
-                            Prefs.addRecent(mEntry.comp)
                             AppsRepo.launch(ctx, mEntry)
                         },
                         AppMenu(if (fav) "Убрать с главного экрана" else "Добавить на главный экран") {
