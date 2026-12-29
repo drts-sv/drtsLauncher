@@ -297,15 +297,15 @@ private fun openExternal(ctx: android.content.Context, f: FItem): Boolean = runC
 }.isSuccess
 
 /**
- * Файловый менеджер: слева (1/3) список папок/файлов текущей папки,
- * справа (2/3) — содержимое выбранной папки или предпросмотр выбранного файла
- * (текст, графика, видео, аудио). Копирование/перенос через буфер.
+ * Файловый менеджер как двухпанельный проводник: слева (1/3) — список текущей папки,
+ * справа (2/3) — содержимое выбранной слева папки (курсор переходит в неё по ▶)
+ * либо предпросмотр выбранного файла (графика, видео, текст, аудио).
+ * OK на файле — контекстное меню (Открыть · Копировать · Переместить · Вставить · Удалить).
  */
 @Composable
 fun FilesScreen(theme: BgTheme, accent: Accent) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val press = remember { Press() }
 
     var granted by remember { mutableStateOf(hasStoragePerm(ctx)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted = ok }
@@ -316,6 +316,11 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
     var sel by remember { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf("") }
+
+    // правая панель: содержимое выбранной слева папки
+    var rightActive by remember { mutableStateOf(false) }
+    var selR by remember { mutableIntStateOf(0) }
+    var rightItems by remember { mutableStateOf<List<FItem>>(emptyList()) }
 
     var clip by remember { mutableStateOf<FItem?>(null) }
     var clipMove by remember { mutableStateOf(false) }
@@ -330,7 +335,23 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
     LaunchedEffect(curDir, granted, reload) {
         items = withContext(Dispatchers.IO) { loadPane(curDir, granted) }
     }
-    LaunchedEffect(items.size) { if (sel > items.lastIndex) sel = items.lastIndex.coerceAtLeast(0) }
+    LaunchedEffect(items.size) {
+        if (sel > items.lastIndex) sel = items.lastIndex.coerceAtLeast(0)
+    }
+
+    val leftSel: FItem? = items.getOrNull(sel)
+    val rightDir: String? = leftSel?.takeIf { it.isDir }?.path
+
+    LaunchedEffect(rightDir, granted, reload) {
+        rightItems = withContext(Dispatchers.IO) {
+            if (rightDir != null && granted) listAll(File(rightDir)).take(400) else emptyList()
+        }
+        selR = 0
+    }
+    LaunchedEffect(rightDir) { if (rightDir == null) rightActive = false }
+    LaunchedEffect(rightItems.size) {
+        if (selR > rightItems.lastIndex) selR = rightItems.lastIndex.coerceAtLeast(0)
+    }
 
     LaunchedEffect(viewer) {
         val v = viewer
@@ -339,21 +360,25 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
     }
 
     val listState = rememberLazyListState()
+    val listStateR = rememberLazyListState()
     val focus = remember { FocusRequester() }
     grabRootFocus(focus)
     LaunchedEffect(sel, items.size) {
         if (items.isNotEmpty()) runCatching { listState.animateScrollToItem(sel) }
     }
+    LaunchedEffect(selR, rightItems.size, rightActive) {
+        if (rightActive && rightItems.isNotEmpty()) runCatching { listStateR.animateScrollToItem(selR) }
+    }
 
-    fun selected(): FItem? = items.getOrNull(sel)
-
-    fun enterDir(f: FItem) {
-        curDir = f.path
+    fun enterDir(path: String) {
+        curDir = path
         sel = 0
+        rightActive = false
         note = ""
     }
 
     fun goUp() {
+        rightActive = false
         val d = curDir
         if (d == null) {
             Ui.screen = Screen.SETTINGS
@@ -366,9 +391,10 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
         note = ""
     }
 
+    /** Фактическое открытие (из меню «Открыть»). */
     fun openItem(f: FItem) {
         when {
-            f.isDir -> enterDir(f)
+            f.isDir -> enterDir(f.path)
             isApkName(f.name) -> {
                 note = "Открываю установщик…"
                 if (!Updates.install(ctx, File(f.path))) {
@@ -379,6 +405,11 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
             isImageName2(f.name) -> viewer = f.path
             else -> note = if (openExternal(ctx, f)) "" else "Нет приложения для ${f.name}"
         }
+    }
+
+    fun askMenu(f: FItem) {
+        menuIdx = 0
+        menuFor = f
     }
 
     fun setClip(f: FItem, move: Boolean) {
@@ -502,6 +533,35 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                         }
                         else -> true
                     }
+                } else if (rightActive) {
+                    when (kc) {
+                        AK.KEYCODE_DPAD_UP -> {
+                            if (down && selR > 0) selR--
+                            true
+                        }
+                        AK.KEYCODE_DPAD_DOWN -> {
+                            if (down && selR < rightItems.lastIndex) selR++
+                            true
+                        }
+                        AK.KEYCODE_DPAD_LEFT -> {
+                            if (down) rightActive = false
+                            true
+                        }
+                        AK.KEYCODE_BACK -> {
+                            if (down) rightActive = false
+                            true
+                        }
+                        AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
+                            if (down && rep == 0) {
+                                val f = rightItems.getOrNull(selR)
+                                if (f != null) {
+                                    if (f.isDir) enterDir(f.path) else askMenu(f)
+                                }
+                            }
+                            true
+                        }
+                        else -> true
+                    }
                 } else when (kc) {
                     AK.KEYCODE_DPAD_UP -> {
                         if (down && sel > 0) sel--
@@ -511,34 +571,16 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                         if (down && sel < items.lastIndex) sel++
                         true
                     }
+                    AK.KEYCODE_DPAD_RIGHT -> {
+                        // курсор в правую панель (как в двухпанельном проводнике)
+                        if (down && rightDir != null) rightActive = true
+                        true
+                    }
                     AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
-                        if (down) {
-                            if (rep == 0) {
-                                press.longFired = false
-                                press.at = SystemClock.uptimeMillis()
-                                press.job?.cancel()
-                                press.job = scope.launch {
-                                    delay(500)
-                                    press.longFired = true
-                                    selected()?.let {
-                                        menuIdx = 0
-                                        menuFor = it
-                                    }
-                                }
-                            } else if (!press.longFired) {
-                                press.longFired = true
-                                press.job?.cancel()
-                                press.job = null
-                                selected()?.let { openItem(it) }
-                            }
-                        } else {
-                            val j = press.job
-                            press.job = null
-                            if (j != null && j.isActive) {
-                                j.cancel()
-                                if (!press.longFired && SystemClock.uptimeMillis() - press.at < 500) {
-                                    selected()?.let { openItem(it) }
-                                }
+                        if (down && rep == 0) {
+                            val f = items.getOrNull(sel)
+                            if (f != null) {
+                                if (f.isDir) enterDir(f.path) else askMenu(f)
                             }
                         }
                         true
@@ -558,7 +600,7 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                 Text(
                     note.ifEmpty {
                         if (!granted) "Нужен доступ к памяти"
-                        else "OK — войти/открыть  ·  удерживайте OK — копировать/перенести/удалить  ·  BACK — вверх"
+                        else "OK — открыть/меню  ·  ▶ — в правую панель  ·  ◀ — назад  ·  BACK — вверх"
                     },
                     color = if (note.startsWith("Ошибка") || note.startsWith("Не ") || !granted) accent.color
                     else theme.text2.copy(alpha = 0.8f),
@@ -582,13 +624,17 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                // левая панель: 1/3 — список папок и файлов текущей папки
+                // левая панель: 1/3 — текущая папка
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .background(theme.panel.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
-                        .border(2.dp, accent.color, RoundedCornerShape(16.dp))
+                        .border(
+                            if (rightActive) 1.dp else 2.dp,
+                            if (rightActive) Color.White.copy(alpha = 0.10f) else accent.color,
+                            RoundedCornerShape(16.dp),
+                        )
                         .padding(8.dp),
                 ) {
                     Text(
@@ -619,29 +665,38 @@ fun FilesScreen(theme: BgTheme, accent: Accent) {
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             itemsIndexed(items, key = { _, it -> it.path }) { i, it ->
-                                FRowLeft(it, focused = i == sel, theme = theme, accent = accent)
+                                FRowLeft(it, focused = !rightActive && i == sel, theme = theme, accent = accent)
                             }
                         }
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                // правая панель: 2/3 — содержимое выбранной папки или предпросмотр файла
-                PreviewPane(
-                    sel = selected(),
+                // правая панель: 2/3 — содержимое папки (можно перейти курсором) или предпросмотр файла
+                RightPane(
+                    leftSel = leftSel,
+                    rightItems = rightItems,
+                    selR = selR,
+                    active = rightActive,
                     granted = granted,
                     theme = theme,
                     accent = accent,
+                    listState = listStateR,
                     modifier = Modifier
                         .weight(2f)
                         .fillMaxHeight()
                         .background(theme.panel.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                        .border(
+                            if (rightActive) 2.dp else 1.dp,
+                            if (rightActive) accent.color else Color.White.copy(alpha = 0.10f),
+                            RoundedCornerShape(16.dp),
+                        )
                         .padding(10.dp),
                 )
             }
             HintBar(
                 if (!granted) "Разрешение на чтение памяти: Настройки Android → Приложения → drts Launcher"
-                else "Слева — выбор папки/файла, справа — содержимое папки или предпросмотр",
+                else if (rightActive) "▶ правая панель активна: OK — войти/меню  ·  ◀ или BACK — в левую панель"
+                else "Слева — выбор папки/файла, справа — содержимое или предпросмотр",
                 theme,
             )
         }
@@ -813,52 +868,76 @@ private fun Thumb(f: FItem, active: Boolean, theme: BgTheme, accent: Accent) {
 // ---------- правая панель: содержимое папки / предпросмотр файла ----------
 
 @Composable
-private fun PreviewPane(sel: FItem?, granted: Boolean, theme: BgTheme, accent: Accent, modifier: Modifier = Modifier) {
+private fun RightPane(
+    leftSel: FItem?,
+    rightItems: List<FItem>,
+    selR: Int,
+    active: Boolean,
+    granted: Boolean,
+    theme: BgTheme,
+    accent: Accent,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier) {
         when {
             !granted -> Text("Нужен доступ к памяти", color = theme.text2, fontSize = 16.sp)
-            sel == null -> Text("Выберите папку или файл слева", color = theme.text2.copy(alpha = 0.7f), fontSize = 16.sp)
-            sel.isDir -> DirPreview(sel, theme, accent)
-            isImageName2(sel.name) -> ImagePreview(sel, theme, accent)
-            isVideoName(sel.name) -> VideoPreview(sel, theme, accent)
-            isAudioName(sel.name) -> AudioPreview(sel, theme, accent)
-            isTextName(sel.name) -> TextPreview(sel, theme, accent)
-            else -> FilePreview(sel, theme, accent)
+            leftSel == null -> Text("Выберите папку или файл слева", color = theme.text2.copy(alpha = 0.7f), fontSize = 16.sp)
+            leftSel.isDir -> DirContents(leftSel, rightItems, selR, active, theme, accent, listState)
+            isImageName2(leftSel.name) -> ImagePreview(leftSel, theme, accent)
+            isVideoName(leftSel.name) -> VideoPreview(leftSel, theme, accent)
+            isAudioName(leftSel.name) -> AudioPreview(leftSel, theme, accent)
+            isTextName(leftSel.name) -> TextPreview(leftSel, theme, accent)
+            else -> FilePreview(leftSel, theme, accent)
         }
     }
 }
 
+/** Содержимое выбранной слева папки: активная панель — курсор ходит по списку. */
 @Composable
-private fun DirPreview(dir: FItem, theme: BgTheme, accent: Accent) {
-    var list by remember(dir.path) { mutableStateOf<List<FItem>?>(null) }
-    LaunchedEffect(dir.path) {
-        list = withContext(Dispatchers.IO) { listAll(File(dir.path)).take(300) }
-    }
+private fun DirContents(
+    dir: FItem,
+    items: List<FItem>,
+    sel: Int,
+    active: Boolean,
+    theme: BgTheme,
+    accent: Accent,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+) {
     Column(Modifier.fillMaxSize()) {
-        val l = list
         Text(
-            "Содержимое: ${dir.name}" + (if (l != null) "  ·  ${l.size}" else ""),
-            color = theme.text,
+            "Содержимое: ${dir.name}  ·  ${items.size}" + if (active) "   ← курсор здесь" else "",
+            color = if (active) accent.color else theme.text,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(6.dp))
-        if (l == null) {
-            Text("Читаю…", color = theme.text2, fontSize = 14.sp)
-        } else if (l.isEmpty()) {
+        if (items.isEmpty()) {
             Text("Папка пуста", color = theme.text2.copy(alpha = 0.7f), fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
         } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(l, key = { _, it -> it.path }) { _, it ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                        Thumb(it, false, theme, accent)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(items, key = { _, it -> it.path }) { i, it ->
+                    val f = active && i == sel
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (f) accent.color.copy(alpha = 0.28f) else Color.Transparent, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Thumb(it, f, theme, accent)
                         Spacer(Modifier.width(10.dp))
                         Text(
                             it.name,
-                            color = theme.text2,
+                            color = if (f) theme.text else theme.text2,
                             fontSize = 15.sp,
+                            fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),

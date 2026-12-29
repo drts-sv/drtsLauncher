@@ -104,13 +104,6 @@ private fun buildSettings(
     val accentName = ACCENTS.getOrElse(Prefs.accentIndex) { ACCENTS[0] }.name
     return listOf<SettingRow?>(
         SettingRow(
-            "Файловый менеджер",
-            "Внутренняя память и USB: просмотр, копирование, перенос, удаление",
-            "",
-            onOk = { Ui.screen = Screen.FILES },
-            icon = "files",
-        ),
-        SettingRow(
             "Системные настройки",
             "Раздел Android TV: сеть, экран, звук…",
             "",
@@ -408,7 +401,7 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
     val focus = remember { FocusRequester() }
     grabRootFocus(focus)
     val listState = rememberLazyListState()
-    LaunchedEffect(sel) { runCatching { listState.animateScrollToItem(sel) } }
+    LaunchedEffect(sel) { if (sel >= 0) runCatching { listState.animateScrollToItem(sel) } }
     // OK на строке-параметре выбирает её (editing), ← → меняют значение, OK фиксирует
     var editing by remember { mutableStateOf(false) }
 
@@ -428,14 +421,15 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                     AK.KEYCODE_DPAD_UP -> {
                         if (down) {
                             editing = false
-                            if (sel > 0) sel--
+                            // sel == -1 — кнопка «Файловый менеджер» в шапке
+                            if (sel > 0) sel-- else sel = -1
                         }
                         true
                     }
                     AK.KEYCODE_DPAD_DOWN -> {
                         if (down) {
                             editing = false
-                            if (sel < rows.lastIndex) sel++
+                            if (sel < 0) sel = 0 else if (sel < rows.lastIndex) sel++
                         }
                         true
                     }
@@ -449,12 +443,16 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                     }
                     AK.KEYCODE_DPAD_CENTER, AK.KEYCODE_ENTER, AK.KEYCODE_NUMPAD_ENTER -> {
                         if (down && ev.nativeKeyEvent.repeatCount == 0) {
-                            val r = rows.getOrNull(sel)
-                            val param = r != null && (r.onLeft != null || r.onRight != null)
-                            when {
-                                editing -> editing = false
-                                param -> editing = true
-                                else -> okRef.value()
+                            if (sel < 0) {
+                                Ui.screen = Screen.FILES
+                            } else {
+                                val r = rows.getOrNull(sel)
+                                val param = r != null && (r.onLeft != null || r.onRight != null)
+                                when {
+                                    editing -> editing = false
+                                    param -> editing = true
+                                    else -> okRef.value()
+                                }
                             }
                         }
                         true
@@ -464,7 +462,7 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
             },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 24.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Настройки", color = theme.text, fontSize = 32.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -473,6 +471,22 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                     color = theme.text2.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                 )
+                Spacer(Modifier.width(16.dp))
+                // отдельная кнопка файлового менеджера в шапке (фокус — ↑ от первой строки)
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (sel < 0) theme.panelHi else theme.panel.copy(alpha = 0.6f))
+                        .border(
+                            if (sel < 0) 2.dp else 1.dp,
+                            if (sel < 0) accent.color else Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Glyph("files", color = if (sel < 0) accent.color else theme.text2, size = 22.dp)
+                }
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(
