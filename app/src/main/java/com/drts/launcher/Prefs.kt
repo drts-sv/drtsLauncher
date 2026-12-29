@@ -27,7 +27,7 @@ object Prefs {
         set(v) { sp.edit().putBoolean("showDate", v).apply() }
 
     var showRecents: Boolean
-        get() = sp.getBoolean("showRecents", true)
+        get() = sp.getBoolean("showRecents", false)
         set(v) { sp.edit().putBoolean("showRecents", v).apply() }
 
     var showLabels: Boolean

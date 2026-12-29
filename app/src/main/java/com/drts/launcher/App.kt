@@ -25,7 +25,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-enum class Screen { HOME, APPS, SETTINGS, WALLPAPERS }
+enum class Screen { HOME, APPS, SETTINGS, WALLPAPERS, FILES }
 
 /** Счётчики-события: перезапускают загрузку/перечитку префов. */
 object Events {
@@ -45,7 +45,7 @@ fun LauncherRoot() {
     val accent = remember(rev) { ACCENTS.getOrElse(Prefs.accentIndex) { ACCENTS[0] } }
     val wpUri = remember(rev) { Prefs.wallpaper }
 
-    BackHandler(enabled = Ui.screen == Screen.APPS || Ui.screen == Screen.SETTINGS) { Ui.screen = Screen.HOME }
+    BackHandler(enabled = Ui.screen == Screen.APPS || Ui.screen == Screen.SETTINGS || Ui.screen == Screen.FILES) { Ui.screen = Screen.HOME }
     BackHandler(enabled = Ui.screen == Screen.HOME) { /* на главном BACK игнорируем */ }
 
     Box(Modifier.fillMaxSize()) {
@@ -55,6 +55,7 @@ fun LauncherRoot() {
             Screen.APPS -> AppsScreen(theme, accent)
             Screen.SETTINGS -> SettingsScreen(theme, accent)
             Screen.WALLPAPERS -> WallpaperScreen(theme, accent)
+            Screen.FILES -> FilesScreen(theme, accent)
         }
     }
 }

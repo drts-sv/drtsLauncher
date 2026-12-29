@@ -126,7 +126,6 @@ private fun buildSettings(
         ),
         bool("Часы 24 часа", "Формат времени в шапке", "clock", { Prefs.clock24 }, { Prefs.clock24 = it }),
         bool("Дата под часами", "", "date", { Prefs.showDate }, { Prefs.showDate = it }),
-        bool("Строка недавних", "Последние запуски на главном", "recents", { Prefs.showRecents }, { Prefs.showRecents = it }),
         bool("Подписи приложений", "Имена под иконками", "labels", { Prefs.showLabels }, { Prefs.showLabels = it }),
         bool("Карточки по нижнему краю", "Сетка прижата к низу экрана", "bottom", { Prefs.alignBottom }, { Prefs.alignBottom = it }),
         bool("Снежинки", "Снег на главном экране, задерживается на плитках", "snow", { Prefs.snow }, { Prefs.snow = it }),
@@ -209,6 +208,13 @@ private fun buildSettings(
             onOk = { pickWallpaper() },
             icon = "wallpaper",
         ),
+        SettingRow(
+            "Файловый менеджер",
+            "Внутренняя память и USB: APK — установка, фото — обои, удаление файлов",
+            "",
+            onOk = { Ui.screen = Screen.FILES },
+            icon = "files",
+        ),
         if (Prefs.wallpaper.isNotEmpty()) {
             SettingRow(
                 "Сбросить обои",
@@ -218,7 +224,6 @@ private fun buildSettings(
                 icon = "wallpaperReset",
             )
         } else null,
-        SettingRow("Очистить недавние", "Убрать историю запусков", "", onOk = { Prefs.recents(emptyList()); bump() }, icon = "recentClear"),
         SettingRow("Сбросить избранное", "Открепить все приложения", "", onOk = { Prefs.favorites(emptyList()); bump() }, icon = "favReset"),
         SettingRow(
             "Сохранить бэкап настроек",

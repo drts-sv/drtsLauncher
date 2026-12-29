@@ -168,7 +168,6 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
 
     val contentRows: List<List<HItem>> = remember(favEntries, recentEntries, cols, showRecents) {
         buildList {
-            if (showRecents && recentEntries.isNotEmpty()) add(recentEntries.take(cols).map { HItem.Recent(it) })
             val main = favEntries.map { HItem.Fav(it) } + HItem.AddApps
             main.chunked(cols).forEach { add(it) }
         }
@@ -219,7 +218,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         favs = cur
         val entries = cur.mapNotNull { s -> byComp[s] ?: AppsRepo.pkgOf(s)?.let { p -> byPkg[p]?.firstOrNull() } }
         val fi = entries.indexOfFirst { it.comp == item.e.comp }.coerceAtLeast(0)
-        val offset = if (showRecents && recentEntries.isNotEmpty()) 1 else 0
+        val offset = 0
         selRow = offset + fi / cols + 1
         c = fi % cols
     }

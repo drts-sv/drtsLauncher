@@ -168,7 +168,7 @@ private fun isImageName(n: String): Boolean {
 }
 
 /** Корни публичных хранилищ: внутренняя память + USB/карты из /storage. */
-private fun storageRoots(): List<WpItem> {
+internal fun storageRoots(): List<WpItem> {
     val out = mutableListOf<WpItem>()
     val emu = Environment.getExternalStorageDirectory()
     out.add(WpItem("Внутренняя память", emu.absolutePath, true))

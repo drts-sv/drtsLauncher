@@ -196,6 +196,10 @@ fun Glyph(key: String, color: Color, size: Dp = 22.dp, modifier: Modifier = Modi
                 poly(34f, 32f, 50f, 16f, 66f, 32f)
                 poly(20f, 64f, 20f, 82f, 80f, 82f, 80f, 64f)
             }
+            // папка
+            "files" -> {
+                poly(14f, 30f, 40f, 30f, 48f, 38f, 86f, 38f, 86f, 76f, 14f, 76f, close = true)
+            }
             // инфо
             "about" -> {
                 circ(50f, 50f, 32f)
