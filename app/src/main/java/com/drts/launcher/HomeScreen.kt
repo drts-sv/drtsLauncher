@@ -92,7 +92,8 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
 
     // Погода: при возврате на главный — всегда свежая температура из Home Assistant,
     // открытая метео (состояние/город) — при устаревании кэша; плюс раз в 15 минут
-    LaunchedEffect(Events.resume) {
+    LaunchedEffect(Events.resume, Prefs.weatherShow) {
+        if (!Prefs.weatherShow) return@LaunchedEffect
         suspend fun refresh() {
             if (weather == null || WeatherRepo.stale()) {
                 val w = withContext(Dispatchers.IO) { WeatherRepo.fetch() }
@@ -384,7 +385,12 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         // 12.dp = горизонтальный contentPadding LazyColumn (6dp×2) — иначе последняя плитка не влезает и ужимается
         val cellW = ((maxWidth - pad * 2 - gap * (cols - 1) - 12.dp) / cols).coerceAtLeast(64.dp)
         Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 22.dp)) {
+        val decor = Prefs.newYearDecor && newYearSeason()
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = pad, end = pad, top = if (decor) 22.dp + GARLAND_HEIGHT else 22.dp, bottom = 22.dp),
+        ) {
             Header(
                 theme = theme,
                 accent = accent,
@@ -447,6 +453,7 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                 theme,
             )
         }
+        GarlandOverlay(Modifier.align(Alignment.TopCenter))
         SnowOverlay()
         }
     }
@@ -542,7 +549,7 @@ private fun Header(
                 Spacer(Modifier.height(6.dp))
                 NewYearLine(theme = theme)
             }
-            if (weather != null) {
+            if (Prefs.weatherShow && weather != null) {
                 Spacer(Modifier.width(18.dp))
                 WeatherChip(weather, theme, accent)
             }
@@ -570,13 +577,14 @@ private fun WeatherChip(w: WeatherInfo, theme: BgTheme, accent: Accent) {
                 maxLines = 1,
             )
             val second = buildList {
-                if (w.city.isNotEmpty()) add(w.city)
-                if (w.precip >= 0) add("осадки ${w.precip}%")
+                if (Prefs.weatherCityShow && w.city.isNotEmpty()) add(w.city)
+                // осадки — только когда они реально есть по прогнозу (порог 30%)
+                if (Prefs.weatherPrecipShow && w.precip >= 30) add("осадки ${w.precip}%")
             }.joinToString(" · ")
             if (second.isNotEmpty()) {
                 OutlineText(second, color = theme.text2, fontSize = 12.sp, maxLines = 1)
             }
-            if (w.windSpeed >= 0f) {
+            if (Prefs.weatherWindShow && w.windSpeed >= 0f) {
                 val dir = if (w.windDir >= 0) " " + rumbWord(w.windDir) else ""
                 val speed = String.format(Locale.US, "%.1f", w.windSpeed)
                 OutlineText(

@@ -25,7 +25,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-enum class Screen { HOME, APPS, SETTINGS, WALLPAPERS, FILES }
+enum class Screen { HOME, APPS, SETTINGS, WALLPAPERS, FILES, WEATHER }
 
 /** Счётчики-события: перезапускают загрузку/перечитку префов. */
 object Events {
@@ -56,6 +56,7 @@ fun LauncherRoot() {
             Screen.SETTINGS -> SettingsScreen(theme, accent)
             Screen.WALLPAPERS -> WallpaperScreen(theme, accent)
             Screen.FILES -> FilesScreen(theme, accent)
+            Screen.WEATHER -> WeatherScreen(theme, accent)
         }
     }
 }

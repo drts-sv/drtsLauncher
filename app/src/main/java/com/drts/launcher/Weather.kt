@@ -139,24 +139,40 @@ object WeatherRepo {
 
     /** Тянет погоду синхронно (вызывать из Dispatchers.IO). */
     fun fetch(): WeatherInfo? {
-        val ha = haTemp()
+        // источник: HA даёт температуру и ветер; код, город и осадки — из open-meteo
+        val useHa = Prefs.weatherSource == 1 && Prefs.haEnabled
+        val ha = if (useHa) haTemp() else null
         var temp: Int? = ha?.let { Math.round(it).toInt() }
         var code = -1
         var city = ""
         var precip = -1
         var windSpeed = -1f
         var windDir = -1
-        haWind()?.let { (s, d) ->
+        if (useHa) haWind()?.let { (s, d) ->
             windSpeed = s
             windDir = d
         }
         run {
-            val ip = httpGetText("https://ipinfo.io/json")
-            val loc = ip?.let { Regex("\"loc\"\\s*:\\s*\"([-0-9.]+),([-0-9.]+)\"").find(it) }
-            if (loc != null) {
-                val lat = loc.groupValues[1]
-                val lon = loc.groupValues[2]
-                city = ip.let { Regex("\"city\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) } ?: ""
+            val chosen = WEATHER_CITIES.firstOrNull { it.name == Prefs.weatherCityOverride }
+            val lat: String
+            val lon: String
+            if (chosen != null) {
+                lat = chosen.lat
+                lon = chosen.lon
+                city = chosen.name
+            } else {
+                val ip = httpGetText("https://ipinfo.io/json")
+                val loc = ip?.let { Regex("\"loc\"\\s*:\\s*\"([-0-9.]+),([-0-9.]+)\"").find(it) }
+                if (loc != null) {
+                    lat = loc.groupValues[1]
+                    lon = loc.groupValues[2]
+                    city = ip.let { Regex("\"city\"\\s*:\\s*\"([^\"]*)\"").find(it)?.groupValues?.get(1) } ?: ""
+                } else {
+                    lat = ""
+                    lon = ""
+                }
+            }
+            if (lat.isNotEmpty()) {
                 val w = httpGetText(
                     "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                         "&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m" +
@@ -194,7 +210,29 @@ object WeatherRepo {
         Prefs.weatherWindDir = info.windDir
         return info
     }
+
+    /** Сбросить кэш — следующее обновление перечитает источник/город. */
+    fun invalidate() {
+        Prefs.weatherTs = 0L
+    }
 }
+
+/** Город для ручного выбора координат (open-meteo). */
+data class WeatherCity(val name: String, val lat: String, val lon: String)
+
+/** Список городов в настройках «Погода» (пустой выбор — координаты по сети/IP). */
+val WEATHER_CITIES = listOf(
+    WeatherCity("Новороссийск", "44.72", "37.77"),
+    WeatherCity("Анапа", "44.89", "37.32"),
+    WeatherCity("Геленджик", "44.56", "37.77"),
+    WeatherCity("Краснодар", "45.04", "38.98"),
+    WeatherCity("Сочи", "43.60", "39.73"),
+    WeatherCity("Ростов-на-Дону", "47.23", "39.72"),
+    WeatherCity("Москва", "55.75", "37.62"),
+    WeatherCity("Санкт-Петербург", "59.94", "30.31"),
+    WeatherCity("Екатеринбург", "56.84", "60.65"),
+    WeatherCity("Новосибирск", "55.03", "82.92"),
+)
 
 /** Глиф погоды: солнце / облако / дождь / снег / гроза. */
 @Composable

@@ -57,7 +57,7 @@ private class Flake {
  */
 @Composable
 fun SnowOverlay(modifier: Modifier = Modifier) {
-    if (!Prefs.snow) return
+    if (!Prefs.newYearDecor || !newYearSeason()) return
     val flakes = remember { List(56) { Flake() } }
     val clock = remember { LongArray(1) }
     var tick by remember { mutableLongStateOf(0L) }

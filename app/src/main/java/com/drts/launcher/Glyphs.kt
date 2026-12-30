@@ -206,6 +206,36 @@ fun Glyph(key: String, color: Color, size: Dp = 22.dp, modifier: Modifier = Modi
                 ln(50f, 44f, 50f, 70f)
                 disc(50f, 32f, 5f)
             }
+            // солнце с облаком — погода
+            "weather" -> {
+                circ(62f, 34f, 14f)
+                for (a in 0 until 8) {
+                    val r = Math.toRadians(a * 45.0)
+                    ln(62f + cos(r).toFloat() * 21f, 34f + sin(r).toFloat() * 21f,
+                       62f + cos(r).toFloat() * 29f, 34f + sin(r).toFloat() * 29f)
+                }
+                ln(18f, 76f, 70f, 76f)
+                circ(32f, 64f, 12f)
+                circ(52f, 62f, 14f)
+            }
+            // домик — город
+            "city" -> {
+                poly(16f, 82f, 16f, 46f, 50f, 20f, 84f, 46f, 84f, 82f, 16f, 82f)
+                ln(50f, 82f, 50f, 62f)
+            }
+            // капля — осадки
+            "rain" -> {
+                poly(50f, 16f, 30f, 52f, 50f, 78f, 70f, 52f, 50f, 16f)
+                ln(50f, 52f, 50f, 66f)
+            }
+            // ветер
+            "wind" -> {
+                ln(18f, 36f, 62f, 36f)
+                arc(62f, 24f, 12f, 0f, -200f)
+                ln(18f, 56f, 78f, 56f)
+                arc(78f, 66f, 10f, 180f, 160f)
+                ln(18f, 78f, 48f, 78f)
+            }
             // снежинка
             "snow" -> {
                 for (a in 0 until 3) {

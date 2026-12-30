@@ -128,7 +128,17 @@ private fun buildSettings(
         bool("Дата под часами", "", "date", { Prefs.showDate }, { Prefs.showDate = it }),
         bool("Подписи приложений", "Имена под иконками", "labels", { Prefs.showLabels }, { Prefs.showLabels = it }),
         bool("Карточки по нижнему краю", "Сетка прижата к низу экрана", "bottom", { Prefs.alignBottom }, { Prefs.alignBottom = it }),
-        bool("Снежинки", "Снег на главном экране, задерживается на плитках", "snow", { Prefs.snow }, { Prefs.snow = it }),
+        SettingRow(
+            "Погода",
+            "Отображение, источник, город, осадки, ветер",
+            onOff(Prefs.weatherShow),
+            onOk = { Ui.screen = Screen.WEATHER },
+            icon = "weather",
+        ),
+        // новогодний декор и его переключатель — только в сезоне (декабрь — 10 января)
+        if (newYearSeason())
+            bool("Новогодний декор", "Снег на плитках и гирлянда в шапке", "snow", { Prefs.newYearDecor }, { Prefs.newYearDecor = it })
+        else null,
         intOpt("Колонок в сетке", "4 – 7", "cols", { Prefs.columns }, { Prefs.columns = it.coerceIn(4, 7) }),
         run {
             val shapeName = CARD_SHAPES.firstOrNull { it.first == Prefs.cardShape }?.second ?: CARD_SHAPES[0].second
@@ -504,7 +514,7 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
 }
 
 @Composable
-private fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, accent: Accent, editing: Boolean = false) {
+internal fun SettingRowView(row: SettingRow, focused: Boolean, theme: BgTheme, accent: Accent, editing: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()

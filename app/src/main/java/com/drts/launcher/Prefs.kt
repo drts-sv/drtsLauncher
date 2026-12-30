@@ -113,10 +113,43 @@ object Prefs {
         get() = sp.getLong("homeAskAt", 0L)
         set(v) { sp.edit().putLong("homeAskAt", v).apply() }
 
-    /** Снежинки на главном экране (падают, задерживаются на плитках). */
-    var snow: Boolean
+    /**
+     * Новогодний декор главного экрана: снег на плитках и гирлянда в шапке — один переключатель.
+     * Ключ остался «snow» (совместимость с бэкапами). Вне сезона декор не рисуется.
+     */
+    var newYearDecor: Boolean
         get() = sp.getBoolean("snow", true)
         set(v) { sp.edit().putBoolean("snow", v).apply() }
+
+    /** Отображать погоду в шапке главного экрана. */
+    var weatherShow: Boolean
+        get() = sp.getBoolean("weatherShow", true)
+        set(v) { sp.edit().putBoolean("weatherShow", v).apply() }
+
+    /** Источник погоды: 0 — интернет (open-meteo), 1 — Home Assistant (температура и ветер) + интернет. */
+    var weatherSource: Int
+        get() = sp.getInt("weatherSource", 1).coerceIn(0, 1)
+        set(v) { sp.edit().putInt("weatherSource", v.coerceIn(0, 1)).apply() }
+
+    /** Город вручную: пусто — по сети (IP). Значение — имя из WEATHER_CITIES. */
+    var weatherCityOverride: String
+        get() = sp.getString("weatherCityOverride", "") ?: ""
+        set(v) { sp.edit().putString("weatherCityOverride", v).apply() }
+
+    /** Показывать город в шапке. */
+    var weatherCityShow: Boolean
+        get() = sp.getBoolean("weatherCityShow", true)
+        set(v) { sp.edit().putBoolean("weatherCityShow", v).apply() }
+
+    /** Показывать осадки по прогнозу (только когда они есть). */
+    var weatherPrecipShow: Boolean
+        get() = sp.getBoolean("weatherPrecipShow", true)
+        set(v) { sp.edit().putBoolean("weatherPrecipShow", v).apply() }
+
+    /** Показывать ветер в шапке. */
+    var weatherWindShow: Boolean
+        get() = sp.getBoolean("weatherWindShow", true)
+        set(v) { sp.edit().putBoolean("weatherWindShow", v).apply() }
 
     /** Показывать уведомления из Home Assistant (persistent_notification) на главном экране. */
     var haNotify: Boolean

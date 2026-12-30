@@ -14,6 +14,17 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
+/**
+ * Сезон новогоднего декора (снег, гирлянда и их переключатель): декабрь и 1–10 января.
+ * После 10 января декор и пункт настроек скрываются.
+ */
+fun newYearSeason(now: Long = System.currentTimeMillis()): Boolean {
+    val c = Calendar.getInstance().apply { timeInMillis = now }
+    val m = c.get(Calendar.MONTH)
+    val d = c.get(Calendar.DAY_OF_MONTH)
+    return m == Calendar.DECEMBER || (m == Calendar.JANUARY && d <= 10)
+}
+
 /** Сколько дней после Нового года ещё показываем поздравление. */
 private const val CONGRATS_DAYS = 7
 
