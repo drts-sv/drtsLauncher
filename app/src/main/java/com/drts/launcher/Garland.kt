@@ -77,6 +77,11 @@ fun GarlandOverlay(modifier: Modifier = Modifier, height: Dp = GARLAND_HEIGHT) {
             ),
         )
 
+        // периодическое мерцание: раз в 6 с по гирлянде пробегает волна вспышек
+        val cycle = t % 6f
+        val wavePhase = cycle / 1.1f
+        val waveOn = wavePhase <= 1f
+
         for (i in 0 until n) {
             val u = (i + 0.5f) / n
             val x = u * w + (rnd.nextFloat() - 0.5f) * step * 0.4f
@@ -88,7 +93,11 @@ fun GarlandOverlay(modifier: Modifier = Modifier, height: Dp = GARLAND_HEIGHT) {
             val speed = 0.7f + rnd.nextFloat() * 1.4f
             val base = 0.55f + rnd.nextFloat() * 0.35f
 
-            val flick = base + (1f - base) * (0.5f + 0.5f * sin(t * speed + phase))
+            var flick = base + (1f - base) * (0.5f + 0.5f * sin(t * speed + phase))
+            if (waveOn) {
+                val d = (u - wavePhase) * 5f
+                flick = (flick + 0.85f * kotlin.math.exp(-d * d)).coerceAtMost(1f)
+            }
 
             // ореол
             val haloR = r * 2.8f

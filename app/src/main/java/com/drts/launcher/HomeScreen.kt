@@ -385,12 +385,9 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
         // 12.dp = горизонтальный contentPadding LazyColumn (6dp×2) — иначе последняя плитка не влезает и ужимается
         val cellW = ((maxWidth - pad * 2 - gap * (cols - 1) - 12.dp) / cols).coerceAtLeast(64.dp)
         Box(Modifier.fillMaxSize()) {
-        val decor = Prefs.newYearDecor && newYearSeason()
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(start = pad, end = pad, top = if (decor) 22.dp + GARLAND_HEIGHT else 22.dp, bottom = 22.dp),
-        ) {
+        GarlandOverlay(Modifier.align(Alignment.TopCenter))
+        // гирлянда — фоном под контентом, элементы управления рисуются поверх неё
+        Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 22.dp)) {
             Header(
                 theme = theme,
                 accent = accent,
@@ -453,7 +450,6 @@ fun HomeScreen(theme: BgTheme, accent: Accent) {
                 theme,
             )
         }
-        GarlandOverlay(Modifier.align(Alignment.TopCenter))
         SnowOverlay()
         }
     }
