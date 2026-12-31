@@ -14,8 +14,8 @@ android {
         applicationId = "com.drts.launcher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 28
-        versionName = "1.5.11"
+        versionCode = 29
+        versionName = "1.5.12"
     }
 
     buildTypes {

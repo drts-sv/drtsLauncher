@@ -247,7 +247,7 @@ private fun buildSettings(
             "Автор: drts · Помощник-создатель: Hermes AI · github.com/drts-sv/drtsLauncher",
             when {
                 checking -> "Проверяем обновления…"
-                downloading -> "Скачиваю… $progress%"
+                downloading -> "Обновление… $progress%"
                 updateNote.isNotEmpty() -> updateNote
                 else -> versionLabel
             },
@@ -353,6 +353,8 @@ fun SettingsScreen(theme: BgTheme, accent: Accent) {
                             } else {
                                 // установщик сам покажет экран разрешения, если «неизвестные источники» выключены
                                 val ok = Updates.install(ctx, f)
+                                // уже передан установщику — сбрасываем, чтобы повторный OK не качал APK заново
+                                updateInfo = null
                                 if (!ok) {
                                     updateNote = "Разрешите установку приложений и нажмите ОК"
                                     Updates.openInstallPermission(ctx)
