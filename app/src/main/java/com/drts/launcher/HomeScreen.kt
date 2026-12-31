@@ -543,7 +543,7 @@ private fun Header(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                NewYearLine(theme = theme)
+                NewYearLine(theme = theme, accent = accent)
             }
             if (Prefs.weatherShow && weather != null) {
                 Spacer(Modifier.width(18.dp))

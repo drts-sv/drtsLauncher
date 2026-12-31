@@ -46,7 +46,7 @@ private fun daysWord(n: Int): String {
  * - всё остальное время — ничего.
  */
 @Composable
-fun NewYearLine(theme: BgTheme) {
+fun NewYearLine(theme: BgTheme, accent: Accent) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -76,12 +76,28 @@ fun NewYearLine(theme: BgTheme) {
             val mm = (rest / 60_000L % 60L).toInt()
             val ss = (rest / 1000L % 60L).toInt()
             OutlineText("До Нового года осталось", color = theme.text2, fontSize = 14.sp)
-            OutlineText(
-                String.format("%d %s  %02d:%02d:%02d", days, daysWord(days), hh, mm, ss),
-                color = theme.text,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            when {
+                // часов не осталось — только минуты, ещё крупнее и цветом акцента
+                days == 0 && hh == 0 -> OutlineText(
+                    String.format("%02d:%02d", mm, ss),
+                    color = accent.color,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                // дни не показываем — только часы, крупнее и цветом акцента
+                days == 0 -> OutlineText(
+                    String.format("%02d:%02d:%02d", hh, mm, ss),
+                    color = accent.color,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                else -> OutlineText(
+                    String.format("%d %s  %02d:%02d:%02d", days, daysWord(days), hh, mm, ss),
+                    color = theme.text,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
